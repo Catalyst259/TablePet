@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Media;
 using TablePet.App.Services;
 using TablePet.Core;
 using Xunit;
@@ -11,6 +12,39 @@ public sealed class CompanionHostTests
 {
     private static T Field<T>(object owner, string name) =>
         (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+
+    [Fact]
+    public void PollingWithoutAWorkPromptDoesNotDiscardDragMovement() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var settings = new SettingsService(directory.FilePath("settings.json"));
+        var pet = new PetWindow(settings, new AssetCatalog(FindAssets()), directory.FilePath("companion.json"));
+        try
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(PetWindow).GetField("_ready", flags)!.SetValue(pet, true);
+            typeof(PetWindow).GetField("_workTasks", flags)!.SetValue(pet, new WorkTaskService(settings.SettingsPath));
+            typeof(PetWindow).GetField("_lastPointer", flags)!.SetValue(pet, new Point(100, 100));
+
+            var input = Field<InteractionService>(pet, "_interaction");
+            input.PointerDown(0, 0, hit: true);
+
+            typeof(PetWindow).GetMethod("UpdateWorkPrompts", flags)!.Invoke(pet, null);
+
+            // Replay the sample seen by the poll. Even if the real cursor changes during
+            // the test, a baseline reset would cause this sample to be treated as stationary.
+            var sample = Field<Point>(pet, "_lastPointer");
+            var dpi = VisualTreeHelper.GetDpi(pet);
+            Assert.Equal(InteractionSignal.BeginDrag, input.UpdatePointer(sample.X / dpi.DpiScaleX, sample.Y / dpi.DpiScaleY, hit: true));
+        }
+        finally
+        {
+            Field<CompanionSession>(pet, "_companion").Dispose();
+            Field<PlatformService>(pet, "_platform").Dispose();
+            typeof(PetWindow).GetField("_closing", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(pet, true);
+            pet.Close();
+        }
+    });
 
     [Fact]
     public void HiddenClickThroughCatCanOpenOnePanelWithoutBecomingVisible() => Sta.Run(() =>

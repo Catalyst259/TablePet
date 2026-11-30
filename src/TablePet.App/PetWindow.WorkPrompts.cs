@@ -29,6 +29,7 @@ public partial class PetWindow
             !_workTasks.Tasks.Any(task => task.Id == prompted && task.State == RegisteredWorkState.Ready)))
             DismissStartReminder();
 
+        var promptWasActive = WorkPromptActive;
         if (canStart && _workStartReminder is null && _behavior.CanShowWorkStartPrompt &&
             !_pointerHeld && !_interaction.HasPendingClick)
         {
@@ -61,7 +62,7 @@ public partial class PetWindow
             _workReminder = null;
         }
 
-        SyncWorkPromptLock();
+        if (WorkPromptActive != promptWasActive) SyncWorkPromptLock();
         if (_workStartReminder is { IsVisible: false } start) start.Show();
         if (_workReminder is { IsVisible: false } finish) finish.Show();
     }

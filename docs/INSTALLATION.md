@@ -1,6 +1,6 @@
 # TablePet 安装与卸载
 
-当前安装包命名为 `TablePet-0.6.0-Setup.exe`，双击后按中文向导安装。安装包包含 Windows x64 程序、.NET 运行时、全部骨骼素材与 12 幅回忆插画，无需开发环境或管理员权限。[0.6.0 历史发布页](https://github.com/Catalyst259/TablePet/releases/tag/v0.6.0-skeletal) 上已发布的文件仍使用旧名 `TablePet.Skeletal-0.6.0-Setup.exe`；当前分支后续构建不再使用这个后缀。
+TablePet 安装包命名为 `TablePet-版本号-Setup.exe`，双击后按中文向导安装。安装包包含 Windows x64 程序、.NET 运行时、全部骨骼素材与 12 幅回忆插画，无需开发环境或管理员权限。历史安装包 `TablePet.Skeletal-0.6.0-Setup.exe` 可在 [0.6.0 发布页](https://github.com/Catalyst259/TablePet/releases/tag/v0.6.0-skeletal) 下载。
 
 全新安装默认使用 `%LocalAppData%\Programs\TablePet`，在开始菜单创建“TablePet”，可选择创建同名桌面快捷方式。覆盖安装会沿用已登记的当前版本目录；原有 `TablePet.Skeletal` 安装目录无需手工改名。安装完成后可直接启动桌宠。默认不启用开机启动，需要时可在桌宠设置中开启。
 

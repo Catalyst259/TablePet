@@ -69,8 +69,9 @@ public partial class PetWindow : Window
         SourceInitialized += (_, _) => _platform.Attach();
         Loaded += (_, _) => InitializeDesktop();
         MouseLeftButtonDown += OnPointerDown;
+        MouseMove += OnPointerMove;
         MouseLeftButtonUp += OnPointerUp;
-        LostMouseCapture += (_, _) => { if (_pointerHeld) EndPointer(cancel: true); };
+        LostMouseCapture += (_, e) => { if (e.OriginalSource == this) EndPointer(cancel: true); };
         MouseRightButtonUp += (_, e) => { OpenMenu(); e.Handled = true; };
         _settings.Changed += ApplySettings;
         _settings.SaveFailed += message => Dispatcher.BeginInvoke(new Action(() => _tray?.ShowMessage(message)));
@@ -111,18 +112,22 @@ public partial class PetWindow : Window
         _workTasks?.Refresh();
         UpdateWorkPrompts();
         if (!WorkPromptActive) _companion?.Tick();
-        if (PlatformService.TryGetCursorPhysical(out var pointer))
+        if (!WorkPromptActive && !_settings.Current.ClickThrough && !_menuOpen &&
+            PlatformService.TryGetCursorPhysical(out var pointer))
         {
-            _lastPointer = pointer;
-            var dip = PointerDip(pointer);
-            if (!WorkPromptActive && !_settings.Current.ClickThrough && !_menuOpen)
+            if (_pointerHeld)
             {
+                // A non-activating window may stop receiving mouse events outside its bounds.
+                if (PlatformService.IsLeftButtonDown()) TrackHeldPointer(pointer);
+                else EndPointer(cancel: false);
+            }
+            else
+            {
+                _lastPointer = pointer;
+                var dip = PointerDip(pointer);
                 Handle(_interaction.UpdatePointer(dip.X, dip.Y, Hit(pointer)));
                 Handle(_interaction.Tick());
-                if (_pointerHeld && !PlatformService.IsLeftButtonDown()) EndPointer(cancel: false);
             }
-            if (_behavior.IsDragging)
-                _platform.MovePhysical(_downBounds.X + pointer.X - _downPhysical.X, _downBounds.Y + pointer.Y - _downPhysical.Y);
         }
         // The low-frequency timer samples input and wakes idle deadlines. Moving clips
         // advance only on the compositor's rendering callback, without a 30 ms FPS cap.
@@ -237,8 +242,7 @@ public partial class PetWindow : Window
     }
     private bool Hit(Point physical)
     {
-        if (_frame.Length == 0) return false;
-        if (!IsMouseCaptured && !_platform.IsPointerOverPet(physical)) return false;
+        if (_frame.Length == 0 || !_platform.IsPointerOverPet(physical)) return false;
         var bounds = _platform.GetWindowBoundsPhysical();
         var x = (physical.X - bounds.X) / Math.Max(1, bounds.Width);
         var y = (physical.Y - bounds.Y) / Math.Max(1, bounds.Height);
@@ -248,7 +252,7 @@ public partial class PetWindow : Window
     }
     private void OnPointerDown(object sender, MouseButtonEventArgs e)
     {
-        if (WorkPromptActive || _settings.Current.ClickThrough || _hidden || _systemPaused || _menuOpen) return;
+        if (_pointerHeld || WorkPromptActive || _settings.Current.ClickThrough || _hidden || _systemPaused || _menuOpen) return;
         if (!PlatformService.TryGetCursorPhysical(out _downPhysical)) return;
         _lastPointer = _downPhysical;
         if (!Hit(_downPhysical)) return;
@@ -259,7 +263,28 @@ public partial class PetWindow : Window
         // A press during a reaction can still become a drag, but must not leave
         // a delayed single click that fires after the reaction/cooldown ends.
         Handle(_interaction.PointerDown(point.X, point.Y, true, allowClick: _behavior.State != PetState.React));
+        CaptureMouse();
         e.Handled = true;
+    }
+    private void OnPointerMove(object sender, MouseEventArgs e)
+    {
+        if (!_pointerHeld || !PlatformService.TryGetCursorPhysical(out var pointer)) return;
+        TrackHeldPointer(pointer);
+        e.Handled = true;
+    }
+    private void TrackHeldPointer(Point pointer)
+    {
+        if (pointer == _lastPointer) return;
+        _lastPointer = pointer;
+        if (!_behavior.IsDragging)
+        {
+            var dip = PointerDip(pointer);
+            var signal = _interaction.UpdatePointer(dip.X, dip.Y, hit: true);
+            if (signal == InteractionSignal.None) return;
+            Handle(signal);
+        }
+        if (_behavior.IsDragging)
+            _platform.MovePhysical(_downBounds.X + pointer.X - _downPhysical.X, _downBounds.Y + pointer.Y - _downPhysical.Y);
     }
     private void OnPointerUp(object sender, MouseButtonEventArgs e)
     { if (_pointerHeld) { EndPointer(cancel: false); e.Handled = true; } }
@@ -269,8 +294,9 @@ public partial class PetWindow : Window
         _pointerHeld = false;
         var available = PlatformService.TryGetCursorPhysical(out var pointer);
         if (!available) { pointer = _lastPointer; cancel = true; }
+        if (!cancel) TrackHeldPointer(pointer);
         var dip = PointerDip(pointer);
-        var signal = cancel ? _interaction.Cancel() : _interaction.PointerUp(dip.X, dip.Y, Hit(pointer));
+        var signal = cancel ? _interaction.Cancel() : _interaction.PointerUp(dip.X, dip.Y, !_interaction.IsDragging && Hit(pointer));
         Handle(signal);
         if (_behavior.IsDragging) _behavior.EndDrag();
         _companion?.SynchronizeContext();
@@ -281,7 +307,7 @@ public partial class PetWindow : Window
     private void Handle(InteractionSignal signal)
     {
         if (WorkPromptActive) return;
-        if (signal.HasFlag(InteractionSignal.BeginDrag)) { _behavior.BeginDrag(); CaptureMouse(); }
+        if (signal.HasFlag(InteractionSignal.BeginDrag)) _behavior.BeginDrag();
         if (signal.HasFlag(InteractionSignal.EndDrag)) _behavior.EndDrag();
         if (signal.HasFlag(InteractionSignal.Hover)) _behavior.Hover();
         if (signal.HasFlag(InteractionSignal.DoubleClick)) _behavior.DoubleClick();
@@ -306,7 +332,7 @@ public partial class PetWindow : Window
     }
     private void ResetBaseline()
     {
-        if (!_ready) return;
+        if (!_ready || _pointerHeld) return;
         if (!PlatformService.TryGetCursorPhysical(out var pointer)) { _interaction.Cancel(); return; }
         _lastPointer = pointer;
         var dip = PointerDip(pointer);
@@ -352,6 +378,7 @@ public partial class PetWindow : Window
     { if (_ready) _settings.Update(_settings.Current with { Position = _platform.CapturePlacement() }); }
     private void TogglePause()
     {
+        EndPointer(cancel: true);
         _autoPaused = !_autoPaused; _interaction.Cancel(); _behavior.SetAutomaticActionsPaused(_autoPaused);
         _companion?.SynchronizeContext();
         if (!_autoPaused && _behavior.Mode == CompanionMode.Work) _companion?.Activate();
@@ -379,6 +406,7 @@ public partial class PetWindow : Window
         try
         {
             if (!_workTasks.TryStart(task.Id)) return false;
+            EndPointer(cancel: true);
             _interaction.Cancel();
             _companion?.PrepareManualWorkStart();
             _behavior.StartScheduledWork(task.DurationMs);
