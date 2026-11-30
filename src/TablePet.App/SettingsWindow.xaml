@@ -185,6 +185,8 @@
               <TextBlock Text="小一点" FontSize="11" Foreground="#705D68"/><TextBlock Grid.Column="1" Text="大一点" FontSize="11" Foreground="#705D68"/>
             </Grid>
             <CheckBox x:Name="AlwaysTop" Content="显示在其他窗口上方" Click="Option_Changed"/>
+            <CheckBox x:Name="PauseAutomatic" Content="暂停自动动作" Click="PauseAutomatic_Click"/>
+            <TextBlock Text="本次运行生效，重新启动后恢复自动动作。" Foreground="#705D68" FontSize="12" Margin="0,0,46,5"/>
             <CheckBox x:Name="PassThrough" Content="鼠标穿透小猫" Click="Option_Changed"/>
             <TextBlock Text="开启穿透后，可在系统托盘恢复互动。" Foreground="#705D68" FontSize="12" Margin="0,0,46,5"/>
             <CheckBox x:Name="Startup" Content="登录 Windows 时启动" Click="Option_Changed"/>

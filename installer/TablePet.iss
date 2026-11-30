@@ -1,7 +1,7 @@
 ﻿; Independent per-user installation of the skeletal edition. This AppId must
 ; remain stable for same-version reinstalls and future skeletal upgrades.
 #ifndef AppVersion
-  #define AppVersion "0.7.1"
+  #define AppVersion "0.7.2"
 #endif
 #ifndef PublishDir
   #define PublishDir SourcePath + "..\dist\TablePet-" + AppVersion + "-win-x64"

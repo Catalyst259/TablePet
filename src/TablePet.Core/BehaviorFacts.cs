@@ -3,12 +3,12 @@ namespace TablePet.Core;
 public enum BehaviorFactKind
 {
     InteractionCommitted, WorkRoundStarted, WorkRoundEnded, BreakStarted, BreakEnded,
-    IdleActionStarted, IdleActionCompleted, IdleActionInvalidated, SpeechCue
+    IdleActionStarted, IdleActionCompleted, IdleActionInvalidated, SpeechCue, WorkRestChanged
 }
 
 public enum BehaviorInteractionSource { None, Daily, Rest, Working }
 public enum BehaviorSpeechScene { DailyClick, WorkStart, WorkBreak, RestClick, WorkingClick }
-public enum WorkEndReason { DeadlineReached, UserCancelled, Shutdown }
+public enum WorkEndReason { DeadlineReached, UserCancelled, Shutdown, UserResumed }
 
 /// <summary>
 /// A semantic fact emitted on the UI thread. Id is unique within this controller;
@@ -43,7 +43,6 @@ public sealed partial class BehaviorController
     private bool _breakEnded;
     private long _workFactStartedAt;
     private int _workPlannedDurationMs;
-    private int _breakPlannedDurationMs;
     private bool _factsShutdown;
 
     public event Action<BehaviorFact>? FactOccurred;
@@ -139,10 +138,9 @@ public sealed partial class BehaviorController
     private void StartBreakFact()
     {
         _breakEnded = false;
-        _breakPlannedDurationMs = Settings.BreakDurationMs;
         var fact = Fact(BehaviorFactKind.BreakStarted) with
         {
-            RelatedId = _workRoundId, PlannedDurationMs = _breakPlannedDurationMs
+            RelatedId = _workRoundId
         };
         _breakId = fact.Id;
         Publish(fact);
@@ -154,8 +152,7 @@ public sealed partial class BehaviorController
         _breakEnded = true;
         Publish(Fact(BehaviorFactKind.BreakEnded) with
         {
-            RelatedId = id, Reason = reason, ElapsedMs = Math.Max(0, WorkNow - (_breakStartedAt ?? WorkNow)),
-            PlannedDurationMs = _breakPlannedDurationMs
+            RelatedId = id, Reason = reason, ElapsedMs = BreakElapsedMs
         });
     }
 

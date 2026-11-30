@@ -11,7 +11,6 @@ public sealed partial class BehaviorController
 {
     private bool _canWork;
     private bool _leaveWork;
-    private bool _exitToDaily;
     private long _workPhaseStartedAt;
     private long _workStartedAt;
     private long? _breakStartedAt;
@@ -40,8 +39,7 @@ public sealed partial class BehaviorController
     private bool WorkFrozen => WorkSessionActive && (IsSuspended || IsDragging || (AutomaticActionsPaused && Mode == CompanionMode.Work));
     public long WorkRemainingMs => _taskActive && _workRoundId is not null
         ? Math.Max(0, _workStartedAt + _activeWorkDurationMs - (_restingAt ?? WorkNow)) : _activeWorkDurationMs;
-    public long BreakRemainingMs => _breakStartedAt is { } start
-        ? Math.Max(0, start + Settings.BreakDurationMs - WorkNow) : Settings.BreakDurationMs;
+    public long BreakElapsedMs => _breakStartedAt is { } start ? Math.Max(0, WorkNow - start) : 0;
     public string? SpeechText => _speechText is not null && SpeechElapsedMs < _speechDurationMs ? _speechText : null;
     public long SpeechElapsedMs => Math.Max(0, (WorkSessionActive ? WorkNow : IsDragging ? _dragStartedAt : _clock.NowMilliseconds) - _speechStartedAt);
     public int SpeechDurationMs => _speechDurationMs;
@@ -140,12 +138,14 @@ public sealed partial class BehaviorController
         if (!_taskActive || IsSuspended) return;
         if (WorkPhase == WorkPhase.Resting)
         {
+            EndBreakFact(WorkEndReason.UserResumed);
             BeginWorkWake(WorkPhase.WakeForNextWork);
             return;
         }
         if (WorkPhase == WorkPhase.Working)
         {
             _restingAt = WorkNow;
+            Publish(Fact(BehaviorFactKind.WorkRestChanged) with { RelatedId = _workRoundId });
             RequestWorkExit();
         }
     }
@@ -169,13 +169,8 @@ public sealed partial class BehaviorController
     private void StartWorkAnnouncement()
     {
         if (_leaveWork || !Mode.Equals(CompanionMode.Work)) { CompleteWorkToDaily(); return; }
-        // A completion callback can run before TickWorkMode observes the deadline.
-        // Settle the previous break before clearing its clock for the new round.
-        if (_breakStartedAt is not null)
-            EndBreakFact(BreakRemainingMs == 0 ? WorkEndReason.DeadlineReached : WorkEndReason.UserCancelled);
         _breakStartedAt = null;
         _workExitDueAt = null;
-        _exitToDaily = false;
         WorkPlay(WorkPhase.AnnouncingWork, "meow", PetState.React, ReactionPhase.Meow);
         CueSpeech(BehaviorSpeechScene.WorkStart, "开始工作啦~", (int)Math.Min(int.MaxValue, _clips["meow"].DurationMs));
     }
@@ -243,7 +238,6 @@ public sealed partial class BehaviorController
 
     private void StartWorkExit()
     {
-        _exitToDaily = _leaveWork;
         _workExitDueAt = null;
         WorkPlay(WorkPhase.Exiting, "work_exit");
     }
@@ -280,8 +274,8 @@ public sealed partial class BehaviorController
                     _workStartedAt += paused;
                     _workFactStartedAt += paused;
                     _restingAt = null;
-                    EndBreakFact(WorkEndReason.UserCancelled);
                     _breakStartedAt = null;
+                    Publish(Fact(BehaviorFactKind.WorkRestChanged) with { RelatedId = _workRoundId });
                 }
                 else
                 {

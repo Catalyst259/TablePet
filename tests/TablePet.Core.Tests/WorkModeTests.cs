@@ -125,23 +125,23 @@ public sealed class WorkModeTests
     }
 
     [Fact]
-    public void BreakTimerStartsOnlyWhenFirstSleepLoopBegins()
+    public void BreakElapsedTimeStartsOnlyWhenFirstSleepLoopBegins()
     {
         var clock = new FakeClock(); var c = Working(clock, 100);
         Advance(clock, c, 100); c.ToggleResting(); Finish(clock, c);
         Assert.Equal(WorkPhase.AnnouncingBreak, c.WorkPhase); Assert.Equal("休息一下吧~", c.SpeechText);
-        Assert.Equal(1500, c.SpeechDurationMs); Assert.Equal(300000, c.BreakRemainingMs);
+        Assert.Equal(1500, c.SpeechDurationMs); Assert.Equal(0, c.BreakElapsedMs);
         Finish(clock, c); Assert.Equal(WorkPhase.FallingAsleep, c.WorkPhase); Assert.Null(c.SpeechText);
-        Advance(clock, c, 299); Assert.Equal(300000, c.BreakRemainingMs);
-        Advance(clock, c, 1); Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(300000, c.BreakRemainingMs);
-        Advance(clock, c, 1234); Assert.Equal(298766, c.BreakRemainingMs);
+        Advance(clock, c, 299); Assert.Equal(0, c.BreakElapsedMs);
+        Advance(clock, c, 1); Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(0, c.BreakElapsedMs);
+        Advance(clock, c, 1234); Assert.Equal(1234, c.BreakElapsedMs);
     }
 
     [Fact]
     public void RestClickWakesYawnsAndResleepsWithoutExtendingBreak()
     {
         var clock = new FakeClock(); var c = Resting(clock); Advance(clock, c, 150);
-        var deadline = clock.NowMilliseconds + c.BreakRemainingMs;
+        var startedAt = clock.NowMilliseconds - c.BreakElapsedMs;
         c.Hover(); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
         c.Click(); Assert.Equal(WorkPhase.RestWake, c.WorkPhase); FinishWake(clock, c);
         Assert.Equal(WorkPhase.RestYawn, c.WorkPhase); Assert.Equal("yawn", c.Player.CurrentClip!.Name);
@@ -149,7 +149,7 @@ public sealed class WorkModeTests
         var token = c.Player.Token; c.Click(); c.Hover(); Assert.Equal(token, c.Player.Token);
         Finish(clock, c); Assert.Equal(WorkPhase.FallingAsleep, c.WorkPhase); Assert.Null(c.SpeechText);
         Finish(clock, c); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
-        Assert.Equal(deadline, clock.NowMilliseconds + c.BreakRemainingMs);
+        Assert.Equal(startedAt, clock.NowMilliseconds - c.BreakElapsedMs);
     }
 
     [Fact]
@@ -198,11 +198,11 @@ public sealed class WorkModeTests
     public void RestDragAndSuspendPreserveTheOriginalBreakAndSleepingPose()
     {
         var clock = new FakeClock(); var c = Resting(clock); Advance(clock, c, 150);
-        var remaining = c.BreakRemainingMs; var token = c.Player.Token;
+        var elapsed = c.BreakElapsedMs; var token = c.Player.Token;
         c.BeginDrag(); Advance(clock, c, 50000); c.EndDrag();
-        Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(token, c.Player.Token); Assert.Equal(remaining, c.BreakRemainingMs);
+        Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(token, c.Player.Token); Assert.Equal(elapsed, c.BreakElapsedMs);
         c.SetSuspended(true); Advance(clock, c, 900000); c.SetSuspended(false);
-        Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(token, c.Player.Token); Assert.Equal(remaining, c.BreakRemainingMs);
+        Assert.Equal(WorkPhase.Resting, c.WorkPhase); Assert.Equal(token, c.Player.Token); Assert.Equal(elapsed, c.BreakElapsedMs);
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class WorkModeTests
         Assert.Equal(WorkPhase.RestWake, c.WorkPhase); Assert.Equal(frame, c.Player.CurrentFrame);
         FinishWake(clock, c); Assert.Equal(WorkPhase.RestYawn, c.WorkPhase);
         Finish(clock, c); Finish(clock, c); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
-        Assert.Equal(300000, c.BreakRemainingMs);
+        Assert.Equal(0, c.BreakElapsedMs);
     }
 
     [Fact]

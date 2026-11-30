@@ -171,6 +171,86 @@ public sealed class CompanionSessionTests
             memory => memory.Id is "first_work_completed" or "first_break_completed");
     });
 
+    [Theory]
+    [InlineData(540000, 240000, false)]
+    [InlineData(900000, 600000, true)]
+    public void ManualRestStopsWorkQualificationAndCompletesOnResume(int duration, int worked, bool qualifies) => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"));
+        harness.StartWork(workMs: duration);
+        harness.Advance(worked);
+        var before = harness.Session.Engine.CurrentWorkQualifiedMs;
+        harness.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+        harness.Advance(75000);
+        Assert.Equal(before, harness.Session.Engine.CurrentWorkQualifiedMs);
+        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_break_completed");
+        harness.Behavior.ToggleResting();
+        Assert.Equal(qualifies, harness.Session.State.Memories.Any(m => m.Id == "first_break_completed"));
+        Assert.Equal("UserResumed", Assert.Single(harness.Facts, f => f.Kind == BehaviorFactKind.BreakEnded).Reason.ToString());
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Working; i++) harness.Finish();
+        Assert.Equal(before, harness.Session.Engine.CurrentWorkQualifiedMs);
+        harness.Advance(duration - worked);
+        harness.Behavior.EndScheduledWork();
+        Assert.Equal(qualifies, harness.Session.State.Memories.Any(m => m.Id == "first_work_completed"));
+    });
+
+    [Theory]
+    [InlineData("short")]
+    [InlineData("hidden")]
+    [InlineData("paused")]
+    [InlineData("cancelled")]
+    [InlineData("disabled")]
+    public void InterruptedOrUnqualifiedManualRestDoesNotUnlockMemory(string reason) => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"));
+        harness.StartWork(workMs: 900000);
+        harness.Advance(600000);
+        harness.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+        if (reason == "hidden") harness.SetVisible(false);
+        if (reason == "paused") harness.PauseWork(true);
+        if (reason == "disabled") harness.Apply(harness.Settings with { CompanionshipEnabled = false });
+        harness.Advance(reason == "short" ? 10000 : 75000);
+        if (reason == "hidden") harness.SetVisible(true);
+        if (reason == "paused") harness.PauseWork(false);
+        if (reason == "disabled") harness.Apply(harness.Settings with { CompanionshipEnabled = true });
+        if (reason == "cancelled") harness.Behavior.CancelScheduledWork();
+        else harness.Behavior.ToggleResting();
+        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_break_completed");
+    });
+
+    [Fact]
+    public void MultipleManualRestsKeepWorkAccountingAtTransitionBoundaries() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"));
+        harness.StartWork(workMs: 900000);
+        harness.Advance(240123);
+        harness.Session.Checkpoint();
+        var expectedWork = harness.Session.Engine.CurrentWorkQualifiedMs;
+        for (var round = 0; round < 2; round++)
+        {
+            harness.Behavior.ToggleResting();
+            for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+            harness.Advance(60000);
+            harness.Behavior.Click();
+            for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+            Assert.Equal(round, harness.Facts.Count(f => f.Kind == BehaviorFactKind.BreakEnded));
+            harness.Behavior.ToggleResting();
+            for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Working; i++) harness.Finish();
+            Assert.Equal(expectedWork, harness.Session.Engine.CurrentWorkQualifiedMs);
+            harness.Advance(1257);
+            harness.Session.Checkpoint();
+            expectedWork += 1257;
+            Assert.Equal(expectedWork, harness.Session.Engine.CurrentWorkQualifiedMs);
+        }
+        Assert.Equal(2, harness.Facts.Count(f => f.Kind == BehaviorFactKind.BreakStarted));
+        Assert.Equal(2, harness.Facts.Count(f => f.Kind == BehaviorFactKind.BreakEnded));
+    });
+
     [Fact]
     public void PausedWorkStillAccumulatesVisiblePresenceButNotWorkQualification() => Sta.Run(() =>
     {

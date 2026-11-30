@@ -24,5 +24,6 @@ public sealed record CompanionPresenceContext
     public bool IsSessionAvailable { get; init; } = true;
     public bool IsDragging { get; init; }
     public bool IsWorkPaused { get; init; }
+    public bool IsWorkResting { get; init; }
     public bool AllowsPresence => IsVisible && IsSessionAvailable && !IsDragging;
 }

@@ -13,9 +13,14 @@ public partial class SettingsWindow : Window
     private bool _applying;
     private bool _closed;
     private readonly Action? _openCompanion;
-    public SettingsWindow(SettingsService service, ImageSource preview, Action? openCompanion = null)
+    private readonly Action? _toggleAutomaticPause;
+    public SettingsWindow(SettingsService service, ImageSource preview, Action? openCompanion = null,
+        Action? toggleAutomaticPause = null, bool automaticPaused = false)
     {
         InitializeComponent(); _service = service; _openCompanion = openCompanion; Preview.Source = preview;
+        _toggleAutomaticPause = toggleAutomaticPause;
+        PauseAutomatic.IsEnabled = toggleAutomaticPause is not null;
+        UpdateAutomaticPause(automaticPaused);
         OpenCompanionButton.IsEnabled = openCompanion is not null;
         LoadFields();
         _service.SaveFailed += OnSaveFailed;
@@ -104,6 +109,8 @@ public partial class SettingsWindow : Window
         Apply();
     }
     private void Companion_Click(object sender, RoutedEventArgs e) => _openCompanion?.Invoke();
+    public void UpdateAutomaticPause(bool paused) => PauseAutomatic.IsChecked = paused;
+    private void PauseAutomatic_Click(object sender, RoutedEventArgs e) => _toggleAutomaticPause?.Invoke();
     private void UpdateSections()
     {
         CompanionText.IsEnabled = RecordCompanionship.IsChecked == true;

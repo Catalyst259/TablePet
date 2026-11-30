@@ -120,15 +120,16 @@ public sealed class CompanionshipEngine
         if (!Enabled || _breakRoundId == roundId) return;
         _breakRoundId = roundId;
         _breakQualifiedMs = 0;
-        _breakFollowsQualifiedWork = _completedQualifiedWorkId == roundId;
+        _breakFollowsQualifiedWork = _completedQualifiedWorkId == roundId ||
+            (_workRoundId == roundId && _workQualifiedMs >= CompanionshipRules.WorkMemoryMs);
         _completedQualifiedWorkId = null;
     });
 
-    public void BreakEnded(long roundId, bool deadlineReached) => Change(() =>
+    public void BreakEnded(long roundId, bool completed) => Change(() =>
     {
         AdvanceCore();
         if (_breakRoundId != roundId) return;
-        if (Enabled && deadlineReached && _breakFollowsQualifiedWork && _breakQualifiedMs >= CompanionshipRules.BreakMemoryMs)
+        if (Enabled && completed && _breakFollowsQualifiedWork && _breakQualifiedMs >= CompanionshipRules.BreakMemoryMs)
             Unlock("first_break_completed");
         _breakRoundId = null;
         _breakQualifiedMs = 0;
@@ -243,7 +244,8 @@ public sealed class CompanionshipEngine
                 AddDailyInterval(duration, delta, wallDelta, calendar);
                 if (!_context.IsWorkPaused)
                 {
-                    if (_workRoundId.HasValue) _workQualifiedMs = Math.Min(CompanionshipRules.WorkMemoryMs, _workQualifiedMs + duration);
+                    if (_workRoundId.HasValue && !_context.IsWorkResting && !_breakRoundId.HasValue)
+                        _workQualifiedMs = Math.Min(CompanionshipRules.WorkMemoryMs, _workQualifiedMs + duration);
                     if (_breakRoundId.HasValue) _breakQualifiedMs = Math.Min(CompanionshipRules.BreakMemoryMs, _breakQualifiedMs + duration);
                 }
             }

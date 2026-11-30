@@ -14,6 +14,7 @@ public partial class PetWindow : Window
     private readonly SettingsService _settings;
     private readonly AssetCatalog _assets;
     private readonly BehaviorController _behavior;
+    private readonly IdleBreathingPresentation _idleBreathing;
     private readonly InteractionService _interaction;
     private readonly PlatformService _platform;
     private readonly DispatcherTimer _timer;
@@ -46,6 +47,7 @@ public partial class PetWindow : Window
         InitializeComponent();
         _settings = settings; _assets = assets; _applied = settings.Current;
         var clock = new StopwatchClock();
+        _idleBreathing = new IdleBreathingPresentation(clock);
         _behavior = new BehaviorController(clock, assets.Clips, settings.Current, idleActions: assets.IdleActions,
             factSink: _initialFacts.Add, externalSpeechEnabled: true);
         _behavior.FactOccurred -= _initialFacts.Add;
@@ -149,6 +151,7 @@ public partial class PetWindow : Window
     private void UpdateRenderingSubscription()
     {
         _companion?.UpdatePresentation();
+        UpdateIdleBreathing();
         UpdateWorkScene();
         UpdateSleepIndicator();
         UpdateSpeechBubble();
@@ -156,7 +159,7 @@ public partial class PetWindow : Window
         // A static fallback sleep pose still has moving Zs. Dragging pauses the same
         // player clock, so both the body and decoration freeze together.
         var needed = _ready && !_closing && !_hidden && !_systemPaused &&
-            (_behavior.Player.NeedsContinuousRendering ||
+            (_behavior.Player.NeedsContinuousRendering || _idleBreathing.NeedsRendering ||
                 ((IsSleepIndicatorActive || IsSpeechBubbleActive) && !_behavior.Player.IsPaused));
         if (needed == _renderingSubscribed) return;
         _renderingSubscribed = needed;
@@ -200,6 +203,15 @@ public partial class PetWindow : Window
     {
         WorkScenePresentation.Apply(PetShift, WorkPropsImage, _behavior, _assets, Height);
         UpdateWorkSign();
+    }
+
+    private void UpdateIdleBreathing()
+    {
+        _idleBreathing.Update(!_assets.IsFallback && _behavior.State == PetState.Idle &&
+            _behavior.Player.CurrentClip?.Name is "idle" or "blink",
+            _behavior.Player.IsPaused || _hidden || _systemPaused);
+        if (_frame.Length > 0)
+            PetImage.Source = _idleBreathing.Render(_assets.Image(_frame));
     }
 
     // Use the exact pose time chosen for this presentation. Re-sampling rounded
@@ -246,7 +258,8 @@ public partial class PetWindow : Window
         var bounds = _platform.GetWindowBoundsPhysical();
         var x = (physical.X - bounds.X) / Math.Max(1, bounds.Width);
         var y = (physical.Y - bounds.Y) / Math.Max(1, bounds.Height);
-        return _assets.Hit(_frame, x, y - _behavior.WorkBodyOffsetY / _assets.CanvasHeight)
+        return _assets.Hit(_frame, x, _idleBreathing.SourceY(x,
+            y - _behavior.WorkBodyOffsetY / _assets.CanvasHeight))
             || (_behavior.WorkPropsOpacity > .2 && _assets.Clips.TryGetValue("work_props", out var props)
                 && _assets.Hit(props.Frames[0].File, x, y));
     }
@@ -380,6 +393,7 @@ public partial class PetWindow : Window
     {
         EndPointer(cancel: true);
         _autoPaused = !_autoPaused; _interaction.Cancel(); _behavior.SetAutomaticActionsPaused(_autoPaused);
+        _settingsWindow?.UpdateAutomaticPause(_autoPaused);
         _companion?.SynchronizeContext();
         if (!_autoPaused && _behavior.Mode == CompanionMode.Work) _companion?.Activate();
         UpdateBusy(); ResetBaseline(); UpdateTray(); UpdateRenderingSubscription();
@@ -477,7 +491,8 @@ public partial class PetWindow : Window
             if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
             _settingsWindow.Activate(); return;
         }
-        _settingsWindow = new SettingsWindow(_settings, _assets.Image(_assets.Clips["idle"].Frames[0].File), OpenCompanion);
+        _settingsWindow = new SettingsWindow(_settings, _assets.Image(_assets.Clips["idle"].Frames[0].File),
+            OpenCompanion, TogglePause, _autoPaused);
         UpdateBusy(); ResetBaseline();
         _settingsWindow.Closed += (_, _) => { _settingsWindow = null; UpdateBusy(); ResetBaseline(); _settings.Flush(); };
         _settingsWindow.Show();
@@ -504,15 +519,25 @@ public partial class PetWindow : Window
     private void OpenMenu()
     {
         if (WorkPromptActive) return;
-        var menu = new ContextMenu();
-        void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        Add("工作清单…", OpenWorkPanel);
-        menu.Items.Add(new Separator());
-        Add("设置…", OpenSettings);
-        Add("我们的日常…", OpenCompanion);
-        Add(_autoPaused ? "恢复自动动作" : "暂停自动动作", TogglePause);
-        Add("隐藏桌宠", ToggleVisible); Add("恢复位置", RestorePosition);
-        menu.Items.Add(new Separator()); Add("退出", Quit);
+        if (ContextMenu is { IsOpen: true }) { ContextMenu.IsOpen = false; return; }
+        var menu = new ContextMenu
+        {
+            HasDropShadow = false, Background = Brushes.Transparent,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            HorizontalOffset = -176, VerticalOffset = -176
+        };
+        var dial = new RadialMenuView(_assets.Image(_assets.Clips["idle"].Frames[0].File),
+            () => menu.IsOpen = false, OpenWorkPanel, OpenCompanion, OpenSettings, ToggleVisible, Quit);
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        // Templates cannot store a live Visual as a factory value. Bind to the
+        // menu instance so the presenter receives this menu's dial at runtime.
+        menu.Tag = dial;
+        presenter.SetBinding(ContentPresenter.ContentProperty, new System.Windows.Data.Binding("Tag")
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)
+        });
+        menu.Template = new ControlTemplate(typeof(ContextMenu)) { VisualTree = presenter };
+        dial.Loaded += (_, _) => dial.CloseButton.Focus();
         menu.Opened += (_, _) => SetMenuOpen(true); menu.Closed += (_, _) => SetMenuOpen(false);
         ContextMenu = menu; menu.IsOpen = true;
     }
@@ -521,6 +546,7 @@ public partial class PetWindow : Window
     public void Quit()
     {
         if (_closing) return;
+        if (ContextMenu is { IsOpen: true }) ContextMenu.IsOpen = false;
         _companionWindow?.Close();
         if (_companion is not null)
         {

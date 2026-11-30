@@ -75,7 +75,8 @@ public sealed class CompanionSession : IDisposable
         return new CompanionPresenceContext
         {
             IsVisible = c.Visible, IsSessionAvailable = c.SessionAvailable,
-            IsDragging = c.Dragging, IsWorkPaused = c.WorkPaused
+            IsDragging = c.Dragging, IsWorkPaused = c.WorkPaused,
+            IsWorkResting = _behavior.IsWorkResting
         };
     }
 
@@ -168,7 +169,7 @@ public sealed class CompanionSession : IDisposable
                 Engine.BreakStarted(parentId);
                 break;
             case BehaviorFactKind.BreakEnded when fact.RelatedId == _breakFactId && _breakWorkRoundId is { } parentId:
-                Engine.BreakEnded(parentId, fact.Reason == WorkEndReason.DeadlineReached);
+                Engine.BreakEnded(parentId, fact.Reason == WorkEndReason.UserResumed);
                 _breakFactId = _breakWorkRoundId = null;
                 break;
             case BehaviorFactKind.IdleActionStarted when fact.Name == "firefly":

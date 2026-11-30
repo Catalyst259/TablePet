@@ -11,6 +11,28 @@ namespace TablePet.App.Tests;
 public sealed class SettingsWindowTests
 {
     [Fact]
+    public void AutomaticPauseCallsRuntimeActionAndAcceptsExternalStateChanges() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var service = new SettingsService(directory.FilePath("settings.json"));
+        var calls = 0;
+        var window = new SettingsWindow(service, new DrawingImage(), toggleAutomaticPause: () => calls++, automaticPaused: true);
+        try
+        {
+            var pause = (CheckBox)window.FindName("PauseAutomatic");
+            Assert.True(pause.IsChecked);
+            pause.IsChecked = false;
+            pause.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(1, calls);
+            window.UpdateAutomaticPause(true);
+            Assert.True(pause.IsChecked);
+            Assert.Equal(1, calls);
+            Assert.Equal(new PetSettings(), service.Current);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void ChangingDisplayOptionsPreservesAdvancedTimingPreferences() => Sta.Run(() =>
     {
         using var directory = new TestDirectory();

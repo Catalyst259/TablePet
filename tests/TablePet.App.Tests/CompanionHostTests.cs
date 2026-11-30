@@ -10,6 +10,41 @@ namespace TablePet.App.Tests;
 
 public sealed class CompanionHostTests
 {
+    [Fact]
+    public void RightClickOpensRadialMenuAndCanReopenAfterClosing() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var settings = new SettingsService(directory.FilePath("settings.json"));
+        var pet = new PetWindow(settings, new AssetCatalog(FindAssets()), directory.FilePath("companion.json"));
+        try
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                pet.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                    System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Right)
+                    { RoutedEvent = System.Windows.UIElement.MouseRightButtonUpEvent });
+                var menu = pet.ContextMenu;
+                Assert.NotNull(menu);
+                Assert.True(menu.IsOpen);
+                menu.ApplyTemplate();
+                menu.UpdateLayout();
+                var presenter = Assert.IsType<System.Windows.Controls.ContentPresenter>(VisualTreeHelper.GetChild(menu, 0));
+                var dial = Assert.IsType<RadialMenuView>(presenter.Content);
+                Assert.False(Field<bool>(pet, "_hidden"));
+                dial.CloseButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.False(menu.IsOpen);
+            }
+        }
+        finally
+        {
+            if (pet.ContextMenu is { } menu) menu.IsOpen = false;
+            Field<CompanionSession>(pet, "_companion").Dispose();
+            Field<PlatformService>(pet, "_platform").Dispose();
+            typeof(PetWindow).GetField("_closing", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(pet, true);
+            pet.Close();
+        }
+    });
+
     private static T Field<T>(object owner, string name) =>
         (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
 

@@ -1,0 +1,57 @@
+<UserControl x:Class="TablePet.App.RadialMenuView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="352" Height="352" FontFamily="Microsoft YaHei UI" FontSize="13"
+             Foreground="#704358" UseLayoutRounding="True"
+             KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OnPreviewKeyDown">
+  <UserControl.Resources>
+    <Style x:Key="SectorButton" TargetType="Button">
+      <Setter Property="Background" Value="#FBE9EF"/>
+      <Setter Property="Foreground" Value="#704358"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Path x:Name="Surface" Data="{TemplateBinding Tag}" Fill="{TemplateBinding Background}"/>
+          <ContentPresenter/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Fill" Value="#F3CEDD"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Fill" Value="#F3CEDD"/><Setter TargetName="Surface" Property="Stroke" Value="#89516B"/><Setter TargetName="Surface" Property="StrokeThickness" Value="2"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Fill" Value="#EAB9CD"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="CenterButton" TargetType="Button">
+      <Setter Property="Background" Value="#FFF9F7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Ellipse x:Name="Surface" Fill="{TemplateBinding Background}" Stroke="#B77D96" StrokeThickness="2.5"/>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Fill" Value="#F8E1E9"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Stroke" Value="#89516B"/><Setter TargetName="Surface" Property="StrokeThickness" Value="2"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Fill" Value="#F3CEDD"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </UserControl.Resources>
+  <Grid>
+    <Ellipse Margin="18" Fill="#FBE9EF" IsHitTestVisible="False">
+      <Ellipse.Effect><DropShadowEffect Color="#89516B" Opacity="0.18" BlurRadius="12" ShadowDepth="3"/></Ellipse.Effect>
+    </Ellipse>
+    <Canvas x:Name="Sectors"/>
+    <Canvas x:Name="Dividers" IsHitTestVisible="False"/>
+    <Ellipse Margin="16.75" Stroke="#B77D96" StrokeThickness="2.5" IsHitTestVisible="False"/>
+    <Button x:Name="CloseButton" Width="116" Height="116" Style="{StaticResource CenterButton}"
+            AutomationProperties.Name="关闭菜单" ToolTip="关闭菜单 (Esc)" Click="Close_Click">
+      <StackPanel>
+        <Image x:Name="Preview" Width="62" Height="57" Stretch="Uniform" IsHitTestVisible="False"/>
+        <TextBlock Text="收起" Foreground="#89516B" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+      </StackPanel>
+    </Button>
+  </Grid>
+</UserControl>
