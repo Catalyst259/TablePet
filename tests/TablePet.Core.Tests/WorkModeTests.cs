@@ -32,8 +32,13 @@ public sealed class WorkModeTests
     }
 
     private static BehaviorController Create(FakeClock clock, int work = 1500000, int rest = 300000,
-        CompanionMode mode = CompanionMode.Work) => new(clock, Pack(), new PetSettings
+        CompanionMode mode = CompanionMode.Work)
+    {
+        var c = new BehaviorController(clock, Pack(), new PetSettings
         { Mode = mode, WorkDurationMs = work, BreakDurationMs = rest, AutoSleep = false }, (min, _) => min);
+        if (mode == CompanionMode.Work) c.StartScheduledWork(work);
+        return c;
+    }
     private static void Advance(FakeClock clock, BehaviorController c, long ms) { clock.Advance(ms); c.Tick(); }
     private static void Finish(FakeClock clock, BehaviorController c) => Advance(clock, c,
         Math.Max(1, c.Player.CurrentClip!.DurationMs - c.Player.ElapsedMs));
@@ -44,7 +49,7 @@ public sealed class WorkModeTests
     }
     private static BehaviorController Resting(FakeClock clock, int rest = 300000)
     {
-        var c = Working(clock, 100, rest); Advance(clock, c, 100);
+        var c = Working(clock, 100, rest); Advance(clock, c, 100); c.ToggleResting();
         Finish(clock, c); Finish(clock, c); Finish(clock, c);
         Assert.Equal(WorkPhase.Resting, c.WorkPhase); return c;
     }
@@ -112,6 +117,8 @@ public sealed class WorkModeTests
     {
         var clock = new FakeClock(); var c = Working(clock, duration);
         Advance(clock, c, duration);
+        Assert.True(c.FinishOffered);
+        c.EndScheduledWork();
         Assert.Equal(wait > 0 ? WorkPhase.WaitingForBlink : WorkPhase.Exiting, c.WorkPhase);
         if (wait > 0) { Advance(clock, c, wait - 1); Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase); Advance(clock, c, 1); }
         Assert.Equal(WorkPhase.Exiting, c.WorkPhase); Assert.Equal("work_exit", c.Player.CurrentClip!.Name);
@@ -121,7 +128,7 @@ public sealed class WorkModeTests
     public void BreakTimerStartsOnlyWhenFirstSleepLoopBegins()
     {
         var clock = new FakeClock(); var c = Working(clock, 100);
-        Advance(clock, c, 100); Finish(clock, c);
+        Advance(clock, c, 100); c.ToggleResting(); Finish(clock, c);
         Assert.Equal(WorkPhase.AnnouncingBreak, c.WorkPhase); Assert.Equal("休息一下吧~", c.SpeechText);
         Assert.Equal(1500, c.SpeechDurationMs); Assert.Equal(300000, c.BreakRemainingMs);
         Finish(clock, c); Assert.Equal(WorkPhase.FallingAsleep, c.WorkPhase); Assert.Null(c.SpeechText);
@@ -146,21 +153,21 @@ public sealed class WorkModeTests
     }
 
     [Fact]
-    public void BreakExpiresDuringYawnWithoutStartingAnotherFiveMinutes()
+    public void RestYawnReturnsToSleepWithoutAutomaticWork()
     {
         var clock = new FakeClock(); var c = Resting(clock, 1000); c.Click(); FinishWake(clock, c);
         Assert.Equal(WorkPhase.RestYawn, c.WorkPhase); Finish(clock, c);
-        Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase); Assert.Equal("开始工作啦~", c.SpeechText);
+        Assert.Equal(WorkPhase.FallingAsleep, c.WorkPhase);
     }
 
     [Fact]
-    public void NaturalBreakCompletionWakesAndStartsTheNextWorkAnnouncement()
+    public void RestNeverAutomaticallyWakesAndBoardResumesWork()
     {
         var clock = new FakeClock(); var c = Resting(clock);
-        Advance(clock, c, 300000); Assert.Equal(WorkPhase.WakeForNextWork, c.WorkPhase);
-        FinishWake(clock, c); Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase);
-        Assert.Equal("开始工作啦~", c.SpeechText); Finish(clock, c); Finish(clock, c);
-        Assert.Equal(WorkPhase.Working, c.WorkPhase); Assert.Equal(100, c.WorkRemainingMs);
+        Advance(clock, c, 300000); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
+        c.ToggleResting(); FinishWake(clock, c); Finish(clock, c);
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+
     }
 
     [Theory]
@@ -202,7 +209,7 @@ public sealed class WorkModeTests
     public void SwitchingBackDuringWorkUsesTheCurrentBreathingPhaseAndReturnsToIdle()
     {
         var clock = new FakeClock(); var c = Working(clock); Advance(clock, c, 2400);
-        var body = c.WorkBodyOffsetY; c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
+        var body = c.WorkBodyOffsetY; c.CancelScheduledWork();
         Assert.Equal(WorkPhase.Exiting, c.WorkPhase); Assert.Equal(body, c.WorkBodyOffsetY); Assert.Equal(1, c.WorkPropsOpacity);
         Advance(clock, c, 200); Assert.Equal(.5, c.WorkPropsOpacity, 8);
         Finish(clock, c); Assert.Equal(WorkPhase.None, c.WorkPhase); Assert.Equal(PetState.Idle, c.State);
@@ -213,25 +220,12 @@ public sealed class WorkModeTests
     public void SwitchingBackWhileBlinkingDoesNotRestartOrExtendTheWait()
     {
         var clock = new FakeClock(); var c = Working(clock); Advance(clock, c, 1400);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
+        c.CancelScheduledWork();
         Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase); var token = c.Player.Token;
         Advance(clock, c, 100); c.ApplySettings(c.Settings with { Topmost = false }); Assert.Equal(token, c.Player.Token);
         Advance(clock, c, 125); Assert.Equal(WorkPhase.Exiting, c.WorkPhase);
     }
 
-    [Fact]
-    public void EnablingDuringAutomaticActionWaitsAndCancellingDoesNotCutTheAction()
-    {
-        var clock = new FakeClock(); var c = new BehaviorController(clock, Pack(), new PetSettings
-        { AutoSleep = false, BlinkMinMs = 100, BlinkMaxMs = 100 }, (_, max) => max, [new("firefly")]);
-        Advance(clock, c, 100); Assert.Equal("firefly", c.Player.CurrentClip!.Name); Advance(clock, c, 500);
-        var token = c.Player.Token;
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work }); Assert.Equal(WorkPhase.WaitingForIdle, c.WorkPhase);
-        Assert.Equal(token, c.Player.Token); c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
-        Assert.Equal(WorkPhase.None, c.WorkPhase); Assert.Equal(token, c.Player.Token);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work }); Finish(clock, c);
-        Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase);
-    }
 
     [Fact]
     public void EnablingWhileAsleepWakesBeforeAnnouncingWork()
@@ -239,25 +233,18 @@ public sealed class WorkModeTests
         var clock = new FakeClock(); var c = new BehaviorController(clock, Pack(), new PetSettings { SleepAfterMs = 1 });
         Advance(clock, c, 1); Finish(clock, c); Advance(clock, c, 150);
         var frame = c.Player.CurrentFrame;
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work }); Assert.Equal(WorkPhase.WakingForWork, c.WorkPhase);
+        c.StartScheduledWork(1500000); Assert.Equal(WorkPhase.WakingForWork, c.WorkPhase);
         Assert.Equal(frame, c.Player.CurrentFrame); FinishWake(clock, c); Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase);
     }
 
     [Fact]
     public void LeavingDuringRestWakesIntoDailyWithoutAnotherAnnouncement()
     {
-        var clock = new FakeClock(); var c = Resting(clock); c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
+        var clock = new FakeClock(); var c = Resting(clock); c.CancelScheduledWork();
         Assert.Equal(WorkPhase.LeavingWake, c.WorkPhase); FinishWake(clock, c);
         Assert.Equal(WorkPhase.None, c.WorkPhase); Assert.Equal(PetState.Idle, c.State); Assert.Null(c.SpeechText);
     }
 
-    [Fact]
-    public void ChangingDurationUsesExistingCycleOrigin()
-    {
-        var clock = new FakeClock(); var c = Working(clock); Advance(clock, c, 1000);
-        c.ApplySettings(c.Settings with { WorkDurationMs = 1500 }); Assert.Equal(500, c.WorkRemainingMs);
-        Advance(clock, c, 500); Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase);
-    }
 
     [Fact]
     public void DailyMeowSpeechMatchesTheClipAndFreezesWithDragging()
@@ -268,31 +255,13 @@ public sealed class WorkModeTests
         c.EndDrag(); Advance(clock, c, 899); Assert.Equal("喵", c.SpeechText); Advance(clock, c, 1); Assert.Null(c.SpeechText);
     }
 
-    [Fact]
-    public void SwitchingBackToWorkCancelsAManualBlinkWaitWithoutResettingTheCycle()
-    {
-        var clock = new FakeClock(); var c = Working(clock); Advance(clock, c, 1400);
-        var token = c.Player.Token;
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily }); Advance(clock, c, 100);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work });
-        Assert.Equal(WorkPhase.Working, c.WorkPhase); Assert.Equal(token, c.Player.Token);
-        Assert.Equal(1498500, c.WorkRemainingMs); Advance(clock, c, 125); Assert.Equal(WorkPhase.Working, c.WorkPhase);
-    }
 
-    [Fact]
-    public void SwitchingBackToWorkDuringLeaveWakeRestartsWorkAtTheRestingEndpoint()
-    {
-        var clock = new FakeClock(); var c = Resting(clock);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work }); FinishWake(clock, c);
-        Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase); Assert.Equal("开始工作啦~", c.SpeechText);
-    }
 
     [Fact]
     public void RestClickDuringFallingAsleepReversesTheDisplayedPoseThenYawns()
     {
         var clock = new FakeClock(); var c = Working(clock, 100);
-        Advance(clock, c, 100); Finish(clock, c); Finish(clock, c); Advance(clock, c, 150);
+        Advance(clock, c, 100); c.ToggleResting(); Finish(clock, c); Finish(clock, c); Advance(clock, c, 150);
         var frame = c.Player.CurrentFrame; c.Click();
         Assert.Equal(WorkPhase.RestWake, c.WorkPhase); Assert.Equal(frame, c.Player.CurrentFrame);
         FinishWake(clock, c); Assert.Equal(WorkPhase.RestYawn, c.WorkPhase);
@@ -306,9 +275,8 @@ public sealed class WorkModeTests
         var clock = new FakeClock(); var c = Create(clock); var obsolete = c.Player.Token;
         Finish(clock, c); c.HandleAnimationCompleted(new AnimationCompleted(obsolete, "meow"));
         Assert.Equal(WorkPhase.Entering, c.WorkPhase); Advance(clock, c, 150);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily }); Assert.Equal(WorkPhase.Entering, c.WorkPhase);
-        Finish(clock, c); Assert.Equal(WorkPhase.Exiting, c.WorkPhase); Finish(clock, c);
-        Assert.Equal(WorkPhase.None, c.WorkPhase);
+        c.CancelScheduledWork(); Assert.Equal(WorkPhase.Entering, c.WorkPhase);
+        Finish(clock, c); Assert.Equal(WorkPhase.None, c.WorkPhase);
     }
 
     [Fact]
@@ -326,9 +294,173 @@ public sealed class WorkModeTests
     {
         var clock = new FakeClock(); var c = Working(clock); Advance(clock, c, 2400);
         c.SetAutomaticActionsPaused(true); Advance(clock, c, 10000);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
+        c.CancelScheduledWork();
         Assert.Equal(WorkPhase.Exiting, c.WorkPhase); Assert.False(c.Player.IsPaused);
         Finish(clock, c); Assert.Equal(WorkPhase.None, c.WorkPhase); Assert.True(c.AutomaticActionsPaused);
         c.DoubleClick(); Assert.Equal("meow", c.Player.CurrentClip!.Name);
     }
+
+    [Fact]
+    public void RegisteredWorkSignResumesSameTimerWithoutYawnOrAutomaticWake()
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(60000);
+        Finish(clock, c); Finish(clock, c);
+        Advance(clock, c, 1000);
+        var remaining = c.WorkRemainingMs;
+        c.ToggleResting();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Resting; i++) Finish(clock, c);
+        Assert.Equal(WorkPhase.Resting, c.WorkPhase);
+        Advance(clock, c, 600000);
+        Assert.Equal(WorkPhase.Resting, c.WorkPhase);
+        Assert.Equal(remaining, c.WorkRemainingMs);
+        // Touching the cat retains the old rest response and must not spend work time.
+        c.Click();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Resting; i++) Finish(clock, c);
+        Assert.Equal(WorkPhase.Resting, c.WorkPhase);
+        Assert.Equal(remaining, c.WorkRemainingMs);
+        c.ToggleResting();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Working; i++)
+        {
+            Assert.NotEqual(WorkPhase.RestYawn, c.WorkPhase);
+            Finish(clock, c);
+        }
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.Equal(remaining, c.WorkRemainingMs);
+        Advance(clock, c, 1000);
+        Assert.Equal(remaining - 1000, c.WorkRemainingMs);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisteredWorkCannotOverlapAndCanBeCancelledWhileWorkingOrResting(bool resting)
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(60000);
+        Finish(clock, c); Finish(clock, c);
+        Advance(clock, c, 1000);
+        if (resting)
+        {
+            c.ToggleResting();
+            for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Resting; i++) Finish(clock, c);
+        }
+        var remaining = c.WorkRemainingMs;
+        Assert.Throws<InvalidOperationException>(() => c.StartScheduledWork(10000));
+        Assert.Equal(remaining, c.WorkRemainingMs);
+        c.CancelScheduledWork();
+        Assert.False(c.FinishOffered);
+        Assert.Throws<InvalidOperationException>(() => c.StartScheduledWork(10000));
+        for (var i = 0; i < 8 && !c.CanStartScheduledWork; i++) Finish(clock, c);
+        Assert.True(c.CanStartScheduledWork);
+        Assert.Equal(WorkPhase.None, c.WorkPhase);
+        Assert.Equal(CompanionMode.Daily, c.Mode);
+        c.StartScheduledWork(10000);
+        Finish(clock, c); Finish(clock, c);
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.Equal(10000, c.WorkRemainingMs);
+    }
+
+    [Fact]
+    public void RegisteredWorkFinishWhileRestingReturnsToDaily()
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(1000);
+        Finish(clock, c); Finish(clock, c);
+        Advance(clock, c, 1000);
+        c.ToggleResting();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Resting; i++) Finish(clock, c);
+        c.EndScheduledWork();
+        for (var i = 0; i < 8 && c.WorkPhase != WorkPhase.None; i++) Finish(clock, c);
+        Assert.True(c.CanStartScheduledWork);
+        Assert.Equal(WorkPhase.None, c.WorkPhase);
+        Assert.Equal(CompanionMode.Daily, c.Mode);
+        Assert.False(c.FinishOffered);
+        c.StartScheduledWork(10000);
+        Finish(clock, c); Finish(clock, c);
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.Equal(10000, c.WorkRemainingMs);
+    }
+
+    [Fact]
+    public void RegisteredWorkDeadlineReminderSurvivesManualRest()
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(1000);
+        Finish(clock, c); Finish(clock, c);
+        Advance(clock, c, 1000);
+        Assert.True(c.FinishOffered);
+        c.ToggleResting();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Resting; i++) Finish(clock, c);
+        Assert.True(c.FinishOffered);
+        c.ToggleResting();
+        for (var i = 0; i < 6 && c.WorkPhase != WorkPhase.Working; i++) Finish(clock, c);
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.True(c.FinishOffered);
+    }
+    [Fact]
+    public void RegisteredWorkFinishPromptFreezesInputAndThenReturnsToDaily()
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(1000);
+        Finish(clock, c); Finish(clock, c);
+        Advance(clock, c, 1000);
+        Assert.True(c.FinishOffered);
+        c.SetSuspended(true);
+        var token = c.Player.Token;
+        var frame = c.Player.FrameIndex;
+        c.Click(); c.DoubleClick(); c.Hover(); c.BeginDrag(); c.ToggleResting();
+        Advance(clock, c, 60000);
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.Equal(token, c.Player.Token);
+        Assert.Equal(frame, c.Player.FrameIndex);
+        Assert.False(c.IsDragging);
+        Assert.True(c.FinishOffered);
+        c.SetSuspended(false);
+        c.EndScheduledWork();
+        for (var i = 0; i < 8 && c.WorkPhase != WorkPhase.None; i++) Finish(clock, c);
+        Assert.Equal(WorkPhase.None, c.WorkPhase);
+        Assert.Equal(CompanionMode.Daily, c.Mode);
+        Assert.False(c.FinishOffered);
+        Assert.True(c.CanStartScheduledWork);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisteredWorkPromptWaitsForDailyAnimationToFinish(bool click)
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        Assert.True(c.CanShowWorkStartPrompt);
+        if (click) c.DoubleClick();
+        else Advance(clock, c, c.NextIdleActionAt);
+        Assert.NotEqual("idle", c.Player.CurrentClip!.Name);
+        Assert.False(c.CanShowWorkStartPrompt);
+        Advance(clock, c, 100);
+        Assert.False(c.CanShowWorkStartPrompt);
+        for (var i = 0; i < 8 && !c.CanShowWorkStartPrompt; i++) Finish(clock, c);
+        Assert.Equal("idle", c.Player.CurrentClip!.Name);
+        Assert.True(c.CanShowWorkStartPrompt);
+    }
+
+    [Fact]
+    public void RegisteredWorkIgnoresLegacyModeAndDurationSettingChanges()
+    {
+        var clock = new FakeClock();
+        var c = Create(clock, mode: CompanionMode.Daily);
+        c.StartScheduledWork(60000);
+        Finish(clock, c); Finish(clock, c);
+        var remaining = c.WorkRemainingMs;
+        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily, WorkDurationMs = 1, BreakDurationMs = 1 });
+        Assert.Equal(WorkPhase.Working, c.WorkPhase);
+        Assert.Equal(remaining, c.WorkRemainingMs);
+        Assert.False(c.FinishOffered);
+    }
+
 }

@@ -61,7 +61,8 @@ public sealed class CompanionSessionTests
         public void StartWork(int workMs = 600000, int breakMs = 60000)
         {
             Session.PrepareManualWorkStart();
-            Apply(Settings with { Mode = CompanionMode.Work, WorkDurationMs = workMs, BreakDurationMs = breakMs });
+            Behavior.StartScheduledWork(workMs);
+            Session.SynchronizeContext();
             Finish(); Finish();
             Assert.Equal(WorkPhase.Working, Behavior.WorkPhase);
         }
@@ -123,6 +124,7 @@ public sealed class CompanionSessionTests
         using var directory = new TestDirectory();
         using var harness = new SessionHarness(directory.FilePath("companion.json"), new PetSettings
         { Mode = CompanionMode.Work, WorkDurationMs = 600000, AutoSleep = false, CompanionTextEnabled = false });
+        harness.Behavior.StartScheduledWork(600000);
         harness.Advance(60000);
         Assert.False(harness.Session.Engine.HasActiveWindow);
         Assert.Equal(0, harness.Session.State.TotalPoints);
@@ -140,16 +142,20 @@ public sealed class CompanionSessionTests
     {
         using var directory = new TestDirectory();
         using var harness = new SessionHarness(directory.FilePath("companion.json"));
-        harness.StartWork(); harness.Advance(600000);
-        Assert.Contains(harness.Session.State.Memories, memory => memory.Id == "first_work_completed");
-        harness.Finish(); harness.Finish(); harness.Finish();
-        Assert.Equal(WorkPhase.Resting, harness.Behavior.WorkPhase);
+        harness.StartWork(); harness.Advance(300000);
+        harness.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
         var work = Assert.Single(harness.Facts, fact => fact.Kind == BehaviorFactKind.WorkRoundStarted);
         var rest = Assert.Single(harness.Facts, fact => fact.Kind == BehaviorFactKind.BreakStarted);
         Assert.Equal(work.Id, rest.RelatedId);
         harness.Advance(60000);
-        Assert.Contains(harness.Session.State.Memories, memory => memory.Id == "first_break_completed");
+        Assert.Equal(WorkPhase.Resting, harness.Behavior.WorkPhase);
+        harness.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Working; i++) harness.Finish();
+        harness.Advance(300000); harness.Behavior.EndScheduledWork();
+        Assert.Contains(harness.Session.State.Memories, memory => memory.Id == "first_work_completed");
         Assert.Equal(rest.Id, Assert.Single(harness.Facts, fact => fact.Kind == BehaviorFactKind.BreakEnded).RelatedId);
+
     });
 
     [Fact]
@@ -159,7 +165,7 @@ public sealed class CompanionSessionTests
         using var harness = new SessionHarness(directory.FilePath("companion.json"));
         harness.StartWork(workMs: 900000); harness.Advance(600000);
         Assert.Equal(600000, harness.Session.Engine.CurrentWorkQualifiedMs);
-        harness.Apply(harness.Settings with { Mode = CompanionMode.Daily });
+        harness.Behavior.CancelScheduledWork(); harness.Session.SynchronizeContext();
         harness.Finish();
         Assert.DoesNotContain(harness.Session.State.Memories,
             memory => memory.Id is "first_work_completed" or "first_break_completed");
@@ -176,7 +182,7 @@ public sealed class CompanionSessionTests
         harness.PauseWork(true); harness.Advance(10000);
         Assert.Equal(before, harness.Session.Engine.CurrentWorkQualifiedMs);
         Assert.Equal(presenceBefore + 10000, harness.Session.State.Days.Values.Sum(day => day.QualifiedPresenceMs));
-        harness.PauseWork(false); harness.Advance(599000);
+        harness.PauseWork(false); harness.Advance(599000); harness.Behavior.EndScheduledWork();
         Assert.Contains(harness.Session.State.Memories, memory => memory.Id == "first_work_completed");
     });
 
@@ -204,7 +210,7 @@ public sealed class CompanionSessionTests
         harness.Advance(10000);
         harness.Apply(harness.Settings with { CompanionshipEnabled = true });
         Assert.False(harness.Session.Engine.HasActiveWindow);
-        harness.Behavior.Click(); harness.Advance(680000);
+        harness.Behavior.Click(); harness.Advance(680000); harness.Behavior.EndScheduledWork();
         Assert.Contains(harness.Session.State.Memories, memory => memory.Id == "first_work_completed");
     });
 
@@ -228,12 +234,13 @@ public sealed class CompanionSessionTests
     });
 
     [Fact]
-    public void StartupWorkAnnouncementSurvivesAttachingTheExternalSpeechOwner() => Sta.Run(() =>
+    public void SavedWorkModeDoesNotStartWorkOrAnnounceAtStartup() => Sta.Run(() =>
     {
         using var directory = new TestDirectory();
         using var harness = new SessionHarness(directory.FilePath("companion.json"), new PetSettings
         { Mode = CompanionMode.Work, AutoSleep = false, CompanionTextEnabled = false });
-        Assert.Equal("开始工作啦~", harness.Session.Speech.SpeechText);
+        Assert.Null(harness.Session.Speech.SpeechText);
+        Assert.Equal(WorkPhase.None, harness.Behavior.WorkPhase);
         Assert.False(harness.Session.Engine.HasActiveWindow);
         Assert.Equal(0, harness.Session.State.CompanionDays);
     });
@@ -247,11 +254,11 @@ public sealed class CompanionSessionTests
         using var harness = new SessionHarness(directory.FilePath("companion.json"), new PetSettings
         { AutoSleep = false, CompanionTextEnabled = companionshipText });
         harness.Session.PrepareManualWorkStart();
-        harness.Apply(harness.Settings with { Mode = CompanionMode.Work });
+        harness.Behavior.StartScheduledWork(600000); harness.Session.SynchronizeContext();
         Assert.True(harness.Session.Speech.HasPendingWork);
         if (!companionshipText) Assert.Equal("开始工作啦~", harness.Session.Speech.SpeechText);
 
-        harness.Apply(harness.Settings with { Mode = CompanionMode.Daily });
+        harness.Behavior.CancelScheduledWork(); harness.Session.SynchronizeContext();
         harness.DrainSaves();
         Assert.Null(harness.Session.Speech.SpeechText);
         Assert.False(harness.Session.Speech.HasPendingWork);

@@ -12,5 +12,16 @@
       </Image>
       <Image x:Name="WorkPropsImage" Stretch="Fill" Focusable="False" IsHitTestVisible="False"
              Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <Viewbox Stretch="Fill" IsHitTestVisible="True">
+        <Canvas Width="512" Height="512">
+          <Grid x:Name="WorkSign" Canvas.Left="335" Canvas.Top="422" Width="145" Height="90"
+                Visibility="Collapsed" Background="Transparent" Cursor="Hand" RenderTransformOrigin="0.5,0.5"
+                PreviewMouseLeftButtonDown="WorkSign_Down" PreviewMouseLeftButtonUp="WorkSign_Up"
+                AutomationProperties.Name="工作与休息切换">
+            <Grid.RenderTransform><ScaleTransform x:Name="WorkSignFlip"/></Grid.RenderTransform>
+            <Image x:Name="WorkSignArt" Stretch="Fill" IsHitTestVisible="False"/>
+          </Grid>
+        </Canvas>
+      </Viewbox>
     </Grid>
 </Window>

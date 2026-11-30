@@ -44,8 +44,6 @@ public sealed partial class BehaviorController
     private long _workFactStartedAt;
     private int _workPlannedDurationMs;
     private int _breakPlannedDurationMs;
-    private bool _workDurationChanged;
-    private bool _breakDurationChanged;
     private bool _factsShutdown;
 
     public event Action<BehaviorFact>? FactOccurred;
@@ -120,8 +118,7 @@ public sealed partial class BehaviorController
     private void StartWorkRoundFact()
     {
         _workFactStartedAt = WorkNow;
-        _workPlannedDurationMs = Settings.WorkDurationMs;
-        _workDurationChanged = false;
+        _workPlannedDurationMs = _activeWorkDurationMs;
         _workRoundEnded = false;
         var fact = Fact(BehaviorFactKind.WorkRoundStarted) with { PlannedDurationMs = _workPlannedDurationMs };
         _workRoundId = fact.Id;
@@ -134,15 +131,14 @@ public sealed partial class BehaviorController
         _workRoundEnded = true;
         Publish(Fact(BehaviorFactKind.WorkRoundEnded) with
         {
-            RelatedId = id, Reason = reason, ElapsedMs = Math.Max(0, WorkNow - _workFactStartedAt),
-            PlannedDurationMs = _workPlannedDurationMs, DurationChanged = _workDurationChanged
+            RelatedId = id, Reason = reason, ElapsedMs = Math.Max(0, (_restingAt ?? WorkNow) - _workFactStartedAt),
+            PlannedDurationMs = _workPlannedDurationMs
         });
     }
 
     private void StartBreakFact()
     {
         _breakEnded = false;
-        _breakDurationChanged = false;
         _breakPlannedDurationMs = Settings.BreakDurationMs;
         var fact = Fact(BehaviorFactKind.BreakStarted) with
         {
@@ -159,7 +155,7 @@ public sealed partial class BehaviorController
         Publish(Fact(BehaviorFactKind.BreakEnded) with
         {
             RelatedId = id, Reason = reason, ElapsedMs = Math.Max(0, WorkNow - (_breakStartedAt ?? WorkNow)),
-            PlannedDurationMs = _breakPlannedDurationMs, DurationChanged = _breakDurationChanged
+            PlannedDurationMs = _breakPlannedDurationMs
         });
     }
 

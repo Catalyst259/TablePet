@@ -20,6 +20,7 @@ public sealed class CompanionSession : IDisposable
     private PetSettings _settings;
     private bool _disposed;
     private bool _manualWorkAnnouncement;
+    private bool _wasWorking;
     private long _lastCheckpoint;
     private long _lastPresenceTick;
     private long? _breakWorkRoundId;
@@ -113,7 +114,11 @@ public sealed class CompanionSession : IDisposable
 
     public void UpdatePresentation()
     {
-        if (!_disposed) Speech.Tick(SpeechContext());
+        if (_disposed) return;
+        var working = _behavior.Mode == CompanionMode.Work;
+        if (_wasWorking && !working) { Speech.Clear(); _manualWorkAnnouncement = false; }
+        _wasWorking = working;
+        Speech.Tick(SpeechContext());
     }
 
     public void Activate()
@@ -133,13 +138,10 @@ public sealed class CompanionSession : IDisposable
     public void ApplySettings(PetSettings settings)
     {
         var wasEnabled = Engine.Enabled;
-        // Neither a visible cue nor a delayed save receipt belongs to the newly selected mode.
-        if (_settings.Mode != settings.Mode) Speech.Clear();
         _settings = settings;
         Engine.SetEnabled(Store.CanWrite && settings.CompanionshipEnabled);
         if (!wasEnabled && Engine.Enabled && _currentWorkRoundId is { } round) Engine.WorkStarted(round);
         Engine.SetTextEnabled(settings.CompanionTextEnabled);
-        if (settings.Mode != CompanionMode.Work) _manualWorkAnnouncement = false;
         UpdatePresentation();
         Changed?.Invoke();
     }

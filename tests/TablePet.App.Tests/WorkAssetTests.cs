@@ -67,6 +67,7 @@ public sealed class WorkAssetTests
 
             var behavior = new BehaviorController(new TestClock(), catalog.Clips, new PetSettings { Mode = CompanionMode.Work });
             Assert.True(behavior.CanWork);
+            behavior.StartScheduledWork(30000);
             Assert.Equal(WorkPhase.AnnouncingWork, behavior.WorkPhase);
             Assert.Equal("meow", behavior.Player.CurrentClip!.Name);
         }
@@ -123,6 +124,7 @@ public sealed class WorkAssetTests
             var clock = new TestClock();
             var behavior = new BehaviorController(clock, catalog.Clips,
                 new PetSettings { Mode = CompanionMode.Work, AutoSleep = false, WorkDurationMs = 30000, BreakDurationMs = 5000 });
+            behavior.StartScheduledWork(30000);
             var catOffset = new TranslateTransform();
             var propsImage = new Image();
 
@@ -149,7 +151,7 @@ public sealed class WorkAssetTests
             Assert.True(propsImage.RenderTransform.Value.IsIdentity);
             var stationaryPropsSource = propsImage.Source;
 
-            behavior.ApplySettings(behavior.Settings with { Mode = CompanionMode.Daily });
+            behavior.CancelScheduledWork();
             Assert.Equal(WorkPhase.Exiting, behavior.WorkPhase);
             clock.NowMilliseconds = 3300;
             behavior.Tick();

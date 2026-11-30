@@ -26,6 +26,12 @@ public partial class PetWindow : Window
     private SleepIndicatorWindow? _sleepIndicator;
     private SpeechBubbleWindow? _speechBubble;
     private FireflyWindow? _firefly;
+    private WorkTaskService? _workTasks;
+    private WorkPanelWindow? _workPanel;
+    private WorkReminderWindow? _workReminder;
+    private WorkReminderWindow? _workStartReminder;
+    private Guid? _promptTaskId;
+    private Guid? _activeTaskId;
     private bool _ready, _closing, _hidden, _systemPaused, _autoPaused, _pointerHeld, _menuOpen;
     private bool _renderingSubscribed;
     private TimeSpan? _lastRenderingTime;
@@ -81,6 +87,7 @@ public partial class PetWindow : Window
     {
         if (_ready) return;
         _ready = true;
+        _workTasks = new WorkTaskService(_settings.SettingsPath);
         _platform.SetClickThrough(_settings.Current.ClickThrough);
         _platform.RestorePlacement(_settings.Current.Position);
         ResizeAssets(); ResetBaseline();
@@ -88,7 +95,7 @@ public partial class PetWindow : Window
             () => _settings.Update(_settings.Current with { Topmost = !_settings.Current.Topmost }),
             () => _settings.Update(_settings.Current with { ClickThrough = !_settings.Current.ClickThrough }),
             RestorePosition, Quit, () => SetMenuOpen(true), () => SetMenuOpen(false),
-            () => SetMode(CompanionMode.Daily), () => SetMode(CompanionMode.Work), OpenCompanion),
+            OpenWorkPanel, OpenCompanion),
             Path.Combine(AppContext.BaseDirectory, "Assets", "strawberry-cat", "tray.ico"));
         UpdateTray(); _timer.Start(); UpdateRenderingSubscription();
         _companion?.SynchronizeContext();
@@ -96,19 +103,19 @@ public partial class PetWindow : Window
         _initialFacts.Clear();
         if (_settings.LastError is { } error) _tray.ShowMessage(error);
         if (_assets.IsFallback) _tray.ShowMessage("动画素材暂不可用，已显示原型图。请检查 Assets 文件夹。");
-        else if (_settings.Current.Mode == CompanionMode.Work && !_behavior.CanWork)
-            _tray.ShowMessage("工作模式素材不完整，暂时使用日常陪伴。请使用完整的新版素材包。");
     }
 
     private void Tick()
     {
         if (!_ready || _hidden || _systemPaused) return;
-        _companion?.Tick();
+        _workTasks?.Refresh();
+        UpdateWorkPrompts();
+        if (!WorkPromptActive) _companion?.Tick();
         if (PlatformService.TryGetCursorPhysical(out var pointer))
         {
             _lastPointer = pointer;
             var dip = PointerDip(pointer);
-            if (!_settings.Current.ClickThrough && !_menuOpen)
+            if (!WorkPromptActive && !_settings.Current.ClickThrough && !_menuOpen)
             {
                 Handle(_interaction.UpdatePointer(dip.X, dip.Y, Hit(pointer)));
                 Handle(_interaction.Tick());
@@ -165,7 +172,7 @@ public partial class PetWindow : Window
         _sleepIndicator ??= new SleepIndicatorWindow(this);
         _sleepIndicator.Update(SleepDecorationTime(_behavior.Player));
     }
-    private bool IsSpeechBubbleActive => _companion?.Speech.SpeechText is not null;
+    private bool IsSpeechBubbleActive => WorkPromptActive || _companion?.Speech.SpeechText is not null;
 
     private void UpdateSpeechBubble()
     {
@@ -175,6 +182,11 @@ public partial class PetWindow : Window
             return;
         }
         _speechBubble ??= new SpeechBubbleWindow(this);
+        if (WorkPromptText is { } prompt)
+        {
+            _speechBubble.Update(360, prompt, int.MaxValue);
+            return;
+        }
         var speech = _companion!.Speech;
         _speechBubble.Update(speech.SpeechElapsedMs, speech.SpeechText!, speech.SpeechDurationMs);
     }
@@ -182,6 +194,7 @@ public partial class PetWindow : Window
     private void UpdateWorkScene()
     {
         WorkScenePresentation.Apply(PetShift, WorkPropsImage, _behavior, _assets, Height);
+        UpdateWorkSign();
     }
 
     // Use the exact pose time chosen for this presentation. Re-sampling rounded
@@ -189,6 +202,8 @@ public partial class PetWindow : Window
     internal static double SleepDecorationTime(AnimationPlayer player) => player.PresentedElapsedMs;
     private void SyncDecorations()
     {
+        _workStartReminder?.SyncBounds();
+        _workReminder?.SyncBounds();
         _sleepIndicator?.SyncBounds();
         _speechBubble?.SyncBounds();
         _firefly?.SyncBounds();
@@ -233,7 +248,7 @@ public partial class PetWindow : Window
     }
     private void OnPointerDown(object sender, MouseButtonEventArgs e)
     {
-        if (_settings.Current.ClickThrough || _hidden || _systemPaused || _menuOpen) return;
+        if (WorkPromptActive || _settings.Current.ClickThrough || _hidden || _systemPaused || _menuOpen) return;
         if (!PlatformService.TryGetCursorPhysical(out _downPhysical)) return;
         _lastPointer = _downPhysical;
         if (!Hit(_downPhysical)) return;
@@ -265,6 +280,7 @@ public partial class PetWindow : Window
     }
     private void Handle(InteractionSignal signal)
     {
+        if (WorkPromptActive) return;
         if (signal.HasFlag(InteractionSignal.BeginDrag)) { _behavior.BeginDrag(); CaptureMouse(); }
         if (signal.HasFlag(InteractionSignal.EndDrag)) _behavior.EndDrag();
         if (signal.HasFlag(InteractionSignal.Hover)) _behavior.Hover();
@@ -296,7 +312,7 @@ public partial class PetWindow : Window
         var dip = PointerDip(pointer);
         _interaction.ResetBaseline(dip.X, dip.Y, Hit(pointer));
     }
-    private void UpdateBusy() => _behavior.SetInputBusy(_pointerHeld || _interaction.HasPendingClick || _menuOpen || _settingsWindow is not null || _companionWindow is not null);
+    private void UpdateBusy() => _behavior.SetInputBusy(_pointerHeld || _interaction.HasPendingClick || _menuOpen || _settingsWindow is not null || _companionWindow is not null || _workPanel is not null);
     private CompanionHostContext CompanionContext() => new(
         _ready && !_closing && !_hidden && IsVisible && WindowState != WindowState.Minimized,
         !_systemPaused, _behavior.IsDragging,
@@ -341,17 +357,59 @@ public partial class PetWindow : Window
         if (!_autoPaused && _behavior.Mode == CompanionMode.Work) _companion?.Activate();
         UpdateBusy(); ResetBaseline(); UpdateTray(); UpdateRenderingSubscription();
     }
-    private void SetMode(CompanionMode mode)
+
+    public void OpenWorkPanel()
     {
-        if (mode == CompanionMode.Work && !_behavior.CanWork)
+        if (_workTasks is null) return;
+        if (_workPanel is not null) { _workPanel.Activate(); return; }
+        _workPanel = new WorkPanelWindow(_workTasks, task => StartTask(task), CancelTask);
+        _workPanel.Closed += (_, _) => _workPanel = null;
+        _workPanel.Show();
+    }
+
+    private bool StartTask(RegisteredWork task)
+    {
+        if (_workTasks is null) return false;
+        if (!_behavior.CanStartScheduledWork || _workTasks.HasActiveTask)
         {
-            _tray?.ShowMessage("工作模式素材不完整，请使用完整的新版素材包。");
-            return;
+            _tray?.ShowMessage("请先结束或取消当前工作，等小猫回到日常后再开始下一项。");
+            return false;
         }
-        _interaction.Cancel();
-        if (mode == CompanionMode.Work) _companion?.PrepareManualWorkStart();
-        _settings.Update(_settings.Current with { Mode = mode }, saveImmediately: true);
-        UpdateBusy(); ResetBaseline(); UpdateRenderingSubscription();
+        if (!_behavior.CanWork) { _tray?.ShowMessage("工作动画素材不可用。"); return false; }
+        try
+        {
+            if (!_workTasks.TryStart(task.Id)) return false;
+            _interaction.Cancel();
+            _companion?.PrepareManualWorkStart();
+            _behavior.StartScheduledWork(task.DurationMs);
+            _activeTaskId = task.Id;
+            DismissStartReminder();
+            UpdateBusy(); UpdateRenderingSubscription();
+            return true;
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ErrorLogger.Write("工作未能开始。", error);
+            _tray?.ShowMessage(error.Message);
+            return false;
+        }
+    }
+
+    private void CancelTask(RegisteredWork task)
+    {
+        if (_workTasks is null) return;
+        if (_promptTaskId == task.Id) DismissStartReminder();
+        if (_activeTaskId == task.Id)
+        {
+            _behavior.CancelScheduledWork();
+            _activeTaskId = null;
+            _workReminder?.Dismiss();
+            _workReminder = null;
+            _companion?.SynchronizeContext();
+        }
+        _workTasks.SetState(task.Id, RegisteredWorkState.Cancelled);
+        SyncWorkPromptLock();
+        UpdateRenderingSubscription();
     }
     private void ToggleVisible()
     {
@@ -368,8 +426,12 @@ public partial class PetWindow : Window
         var suspend = _hidden || _systemPaused;
         _companion?.SynchronizeContext();
         if (suspend) _companion?.Checkpoint();
-        _behavior.SetSuspended(suspend);
-        if (suspend) { EndPointer(cancel: true); _interaction.Cancel(); _timer.Stop(); }
+        _behavior.SetSuspended(suspend || WorkPromptActive);
+        if (suspend)
+        {
+            EndPointer(cancel: true); _interaction.Cancel(); _timer.Stop();
+            _workStartReminder?.Hide(); _workReminder?.Hide();
+        }
         if (!suspend) { UpdateBusy(); ResetBaseline(); _timer.Start(); }
         UpdateRenderingSubscription();
     }
@@ -387,8 +449,7 @@ public partial class PetWindow : Window
             if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
             _settingsWindow.Activate(); return;
         }
-        _settingsWindow = new SettingsWindow(_settings, _assets.Image(_assets.Clips["idle"].Frames[0].File), _behavior.CanWork, OpenCompanion);
-        _settingsWindow.WorkModeChosen += () => _companion?.PrepareManualWorkStart();
+        _settingsWindow = new SettingsWindow(_settings, _assets.Image(_assets.Clips["idle"].Frames[0].File), OpenCompanion);
         UpdateBusy(); ResetBaseline();
         _settingsWindow.Closed += (_, _) => { _settingsWindow = null; UpdateBusy(); ResetBaseline(); _settings.Flush(); };
         _settingsWindow.Show();
@@ -414,28 +475,21 @@ public partial class PetWindow : Window
     }
     private void OpenMenu()
     {
+        if (WorkPromptActive) return;
         var menu = new ContextMenu();
         void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        void AddMode(string text, CompanionMode mode)
-        {
-            var item = new MenuItem { Header = text, IsCheckable = true, IsChecked = _settings.Current.Mode == mode,
-                IsEnabled = mode == CompanionMode.Daily || _behavior.CanWork };
-            item.Click += (_, _) => SetMode(mode); menu.Items.Add(item);
-        }
-        AddMode("日常陪伴", CompanionMode.Daily); AddMode("工作模式", CompanionMode.Work);
+        Add("工作清单…", OpenWorkPanel);
         menu.Items.Add(new Separator());
         Add("设置…", OpenSettings);
         Add("我们的日常…", OpenCompanion);
-        Add(_settings.Current.Mode == CompanionMode.Work
-            ? (_autoPaused ? "继续工作／休息计时" : "暂停工作／休息计时")
-            : (_autoPaused ? "恢复自动动作" : "暂停自动动作"), TogglePause);
+        Add(_autoPaused ? "恢复自动动作" : "暂停自动动作", TogglePause);
         Add("隐藏桌宠", ToggleVisible); Add("恢复位置", RestorePosition);
         menu.Items.Add(new Separator()); Add("退出", Quit);
         menu.Opened += (_, _) => SetMenuOpen(true); menu.Closed += (_, _) => SetMenuOpen(false);
         ContextMenu = menu; menu.IsOpen = true;
     }
     private void UpdateTray() => _tray?.Update(!_hidden, _autoPaused, _settings.Current.Topmost,
-        _settings.Current.ClickThrough, _settings.Current.Mode == CompanionMode.Work, _behavior.CanWork);
+        _settings.Current.ClickThrough, _behavior.Mode == CompanionMode.Work);
     public void Quit()
     {
         if (_closing) return;
@@ -449,6 +503,8 @@ public partial class PetWindow : Window
         _sleepIndicator?.Close(); _sleepIndicator = null;
         _speechBubble?.Close(); _speechBubble = null;
         _firefly?.Close(); _firefly = null;
+        DismissStartReminder();
+        _workReminder?.Dismiss(); _workReminder = null;
         _settingsWindow?.Close(); _settings.Changed -= ApplySettings;
         _settings.Dispose(); _tray?.Dispose(); _platform.Dispose();
         Close(); System.Windows.Application.Current.Shutdown();

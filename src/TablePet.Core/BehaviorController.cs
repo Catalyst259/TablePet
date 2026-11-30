@@ -249,13 +249,7 @@ public sealed partial class BehaviorController
         settings.EnsureValid();
         var rescheduleBlink = Settings.BlinkMinMs != settings.BlinkMinMs || Settings.BlinkMaxMs != settings.BlinkMaxMs;
         var rescheduleCooldown = Settings.CooldownMs != settings.CooldownMs;
-        var oldMode = Mode;
-        if (_workRoundId is not null && !_workRoundEnded && Settings.WorkDurationMs != settings.WorkDurationMs)
-            _workDurationChanged = true;
-        if (_breakId is not null && !_breakEnded && Settings.BreakDurationMs != settings.BreakDurationMs)
-            _breakDurationChanged = true;
         Settings = settings;
-        ApplyWorkSettings(oldMode);
         if (rescheduleBlink) ScheduleBlink();
         if (rescheduleCooldown && _reactionEndedAt is { } endedAt)
             ReactionCooldownUntil = endedAt + settings.CooldownMs;

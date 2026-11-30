@@ -152,20 +152,6 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="ModeCard" TargetType="RadioButton">
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="Chrome" CornerRadius="10" BorderThickness="1" BorderBrush="#E5D3DC" Background="#FFFCFB" Padding="14,12">
-          <ContentPresenter/>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#F8ECEF"/><Setter TargetName="Chrome" Property="BorderBrush" Value="#A56681"/></Trigger>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#89516B"/></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#352B35"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
   </Window.Resources>
   <DockPanel>
     <Grid DockPanel.Dock="Top" Margin="26,22,26,18">
@@ -188,55 +174,6 @@
     </Border>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="26,0,26,4">
-        <Border Style="{StaticResource Card}">
-          <StackPanel>
-            <TextBlock Text="陪伴方式" Style="{StaticResource SectionTitle}"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <RadioButton x:Name="DailyMode" Style="{StaticResource ModeCard}" GroupName="CompanionMode" Checked="Mode_Checked" Click="Mode_Click" AutomationProperties.Name="日常陪伴">
-                <StackPanel><TextBlock Text="日常陪伴" FontWeight="SemiBold"/><TextBlock Text="摸摸猫，安静待一会儿" FontSize="12" Foreground="#705D68" Margin="0,5,0,0"/></StackPanel>
-              </RadioButton>
-              <RadioButton x:Name="WorkMode" Grid.Column="2" Style="{StaticResource ModeCard}" GroupName="CompanionMode" Checked="Mode_Checked" Click="Mode_Click" AutomationProperties.Name="工作模式">
-                <StackPanel><TextBlock Text="工作模式" FontWeight="SemiBold"/><TextBlock Text="一起工作，到点休息" FontSize="12" Foreground="#705D68" Margin="0,5,0,0"/></StackPanel>
-              </RadioButton>
-            </Grid>
-            <StackPanel x:Name="DailyOptions" Margin="0,14,0,0">
-              <CheckBox x:Name="AutoSleep" Content="没有互动时，让小猫睡一会儿" Click="Option_Changed"/>
-              <StackPanel x:Name="SleepOptions" Margin="0,8,0,0">
-                <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="多久后入睡" VerticalAlignment="Center"/>
-                  <ComboBox x:Name="SleepPreset" Grid.Column="1" SelectionChanged="SleepPreset_Changed" AutomationProperties.Name="多久后入睡">
-                    <ComboBoxItem Content="1 分钟"/><ComboBoxItem Content="5 分钟"/><ComboBoxItem Content="15 分钟"/><ComboBoxItem Content="自定义"/>
-                  </ComboBox>
-                </Grid>
-                <Grid x:Name="CustomSleep" Margin="0,10,0,0">
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="128"/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="自定义等待时间" VerticalAlignment="Center"/><TextBox x:Name="SleepSeconds" Grid.Column="1" LostFocus="Number_Changed" AutomationProperties.Name="入睡等待秒数"/>
-                  <TextBlock Text="秒" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                </Grid>
-              </StackPanel>
-              <TextBlock Text="悬停唤醒，点击互动。在其他软件忙碌时，它也可以安心睡觉。" Foreground="#705D68" FontSize="12" Margin="0,10,0,0"/>
-            </StackPanel>
-            <StackPanel x:Name="WorkOptions" Margin="0,16,0,0" Visibility="Collapsed">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="210"/></Grid.ColumnDefinitions>
-                <TextBlock Text="工作与休息节奏" VerticalAlignment="Center"/>
-                <ComboBox x:Name="WorkPreset" Grid.Column="1" SelectionChanged="WorkPreset_Changed" AutomationProperties.Name="工作与休息时长预设">
-                  <ComboBoxItem Content="工作 25 分钟 · 休息 5 分钟"/><ComboBoxItem Content="工作 50 分钟 · 休息 10 分钟"/>
-                  <ComboBoxItem Content="工作 45 分钟 · 休息 15 分钟"/><ComboBoxItem Content="自定义"/>
-                </ComboBox>
-              </Grid>
-              <Grid x:Name="CustomWork" Margin="0,10,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="128"/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>
-                <TextBlock Text="每轮工作" VerticalAlignment="Center"/><TextBox x:Name="WorkMinutes" Grid.Column="1" LostFocus="Number_Changed" AutomationProperties.Name="每轮工作分钟数"/>
-                <TextBlock Text="分钟" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                <TextBlock Text="每轮休息" Grid.Row="1" VerticalAlignment="Center"/><TextBox x:Name="BreakMinutes" Grid.Row="1" Grid.Column="1" LostFocus="Number_Changed" AutomationProperties.Name="每轮休息分钟数"/>
-                <TextBlock Text="分钟" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"/>
-              </Grid>
-              <TextBlock Text="到点后小猫会提醒你休息，休息结束自动开始下一轮。" Foreground="#705D68" FontSize="12" Margin="0,10,0,0"/>
-            </StackPanel>
-          </StackPanel>
-        </Border>
         <Border Style="{StaticResource Card}">
           <StackPanel>
             <TextBlock Text="桌面上的小猫" Style="{StaticResource SectionTitle}"/>

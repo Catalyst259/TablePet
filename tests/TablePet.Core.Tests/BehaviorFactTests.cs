@@ -50,6 +50,7 @@ public sealed class BehaviorFactTests
     {
         var controller = Create(clock, facts, new PetSettings
         { Mode = CompanionMode.Work, AutoSleep = false, WorkDurationMs = work, BreakDurationMs = rest });
+        controller.StartScheduledWork(work);
         Finish(clock, controller); Finish(clock, controller);
         Assert.Equal(WorkPhase.Working, controller.WorkPhase);
         return controller;
@@ -58,7 +59,7 @@ public sealed class BehaviorFactTests
     private static BehaviorController Resting(FakeClock clock, List<BehaviorFact> facts, int rest = 5000)
     {
         var controller = Working(clock, facts, 100, rest);
-        Advance(clock, controller, 100); Finish(clock, controller); Finish(clock, controller); Finish(clock, controller);
+        Advance(clock, controller, 100); controller.ToggleResting(); Finish(clock, controller); Finish(clock, controller); Finish(clock, controller);
         Assert.Equal(WorkPhase.Resting, controller.WorkPhase);
         return controller;
     }
@@ -113,7 +114,7 @@ public sealed class BehaviorFactTests
         Assert.DoesNotContain(facts, f => f.Kind == BehaviorFactKind.InteractionCommitted);
         if (cancellation == "drag") { c.BeginDrag(); c.EndDrag(); }
         else if (cancellation == "suspend") { c.SetSuspended(true); c.SetSuspended(false); }
-        else c.ApplySettings(c.Settings with { Mode = CompanionMode.Work });
+        else c.StartScheduledWork(5000);
         Finish(clock, c);
         Assert.DoesNotContain(facts, f => f.Kind == BehaviorFactKind.InteractionCommitted);
     }
@@ -157,48 +158,18 @@ public sealed class BehaviorFactTests
     public void NaturalWorkDeadlineIsRecordedBeforeBlinkAndExitAndCannotBecomeCancellation()
     {
         var clock = new FakeClock(); var facts = new List<BehaviorFact>(); var c = Working(clock, facts, 1250);
-        Advance(clock, c, 1250); Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase);
+        Advance(clock, c, 1250); Assert.True(c.FinishOffered); c.EndScheduledWork(); Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase);
         var ended = Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded);
         Assert.Equal(WorkEndReason.DeadlineReached, ended.Reason);
         Assert.Equal(1250, ended.ElapsedMs);
         Assert.Equal(Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundStarted).Id, ended.RelatedId);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
+        c.CancelScheduledWork();
         Advance(clock, c, 375); Finish(clock, c);
         Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded);
         Assert.DoesNotContain(facts, f => f.Scene == BehaviorSpeechScene.WorkBreak);
     }
 
-    [Fact]
-    public void ACancelledWorkRoundCannotBecomeCompletedAfterQuicklyReturningToWork()
-    {
-        var clock = new FakeClock(); var facts = new List<BehaviorFact>(); var c = Working(clock, facts);
-        Advance(clock, c, 1300);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily });
-        Assert.Equal(WorkPhase.WaitingForBlink, c.WorkPhase);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Work });
-        Assert.Equal(WorkPhase.Working, c.WorkPhase);
-        Advance(clock, c, 3700);
-        var ended = facts.Where(f => f.Kind == BehaviorFactKind.WorkRoundEnded).ToArray();
-        Assert.Equal(2, ended.Length);
-        Assert.Equal(WorkEndReason.UserCancelled, ended[0].Reason);
-        Assert.Equal(WorkEndReason.DeadlineReached, ended[1].Reason);
-        Assert.NotEqual(ended[0].RelatedId, ended[1].RelatedId);
-        Assert.Equal(3700, ended[1].ElapsedMs);
-    }
 
-    [Fact]
-    public void ChangingDurationKeepsTheRoundIdentityAndRequiresAnActualDeadline()
-    {
-        var clock = new FakeClock(); var facts = new List<BehaviorFact>(); var c = Working(clock, facts);
-        Advance(clock, c, 1000); c.ApplySettings(c.Settings with { WorkDurationMs = 6000 });
-        Assert.DoesNotContain(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded);
-        c.ApplySettings(c.Settings with { WorkDurationMs = 1000 });
-        var ended = Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded);
-        Assert.Equal(WorkEndReason.DeadlineReached, ended.Reason);
-        Assert.True(ended.DurationChanged); Assert.Equal(5000, ended.PlannedDurationMs);
-        Assert.Equal(1000, ended.ElapsedMs);
-        Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundStarted);
-    }
 
     [Fact]
     public void RawWorkElapsedExcludesPausedHiddenAndDraggedTime()
@@ -208,7 +179,7 @@ public sealed class BehaviorFactTests
         c.SetAutomaticActionsPaused(true); Advance(clock, c, 10000); c.SetAutomaticActionsPaused(false);
         c.SetSuspended(true); Advance(clock, c, 10000); c.SetSuspended(false);
         c.BeginDrag(); Advance(clock, c, 10000); c.EndDrag();
-        Advance(clock, c, 4000);
+        Advance(clock, c, 4000); c.EndScheduledWork();
         Assert.Equal(5000, Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded).ElapsedMs);
     }
 
@@ -239,23 +210,12 @@ public sealed class BehaviorFactTests
         Assert.Single(facts, f => f.Kind == BehaviorFactKind.BreakStarted);
     }
 
-    [Fact]
-    public void BreakDeadlineIsEmittedOnceEvenWhenItExpiresDuringTheYawnCompletion()
-    {
-        var clock = new FakeClock(); var facts = new List<BehaviorFact>(); var c = Resting(clock, facts, 100);
-        c.Click(); FinishWake(clock, c); Finish(clock, c);
-        var started = Assert.Single(facts, f => f.Kind == BehaviorFactKind.BreakStarted);
-        var ended = Assert.Single(facts, f => f.Kind == BehaviorFactKind.BreakEnded);
-        Assert.Equal(started.Id, ended.RelatedId);
-        Assert.Equal(WorkEndReason.DeadlineReached, ended.Reason);
-        Assert.Equal(WorkPhase.AnnouncingWork, c.WorkPhase);
-    }
 
     [Fact]
     public void CancellingBreakAndShuttingDownDoNotProduceNaturalCompletion()
     {
         var clock = new FakeClock(); var facts = new List<BehaviorFact>(); var c = Resting(clock, facts);
-        c.ApplySettings(c.Settings with { Mode = CompanionMode.Daily }); c.NotifyShutdown(); c.NotifyShutdown();
+        c.CancelScheduledWork(); c.NotifyShutdown(); c.NotifyShutdown();
         Assert.Equal(WorkEndReason.UserCancelled, Assert.Single(facts, f => f.Kind == BehaviorFactKind.BreakEnded).Reason);
         facts.Clear(); clock = new FakeClock(); c = Working(clock, facts); c.NotifyShutdown(); c.NotifyShutdown();
         Assert.Equal(WorkEndReason.Shutdown, Assert.Single(facts, f => f.Kind == BehaviorFactKind.WorkRoundEnded).Reason);
@@ -266,6 +226,7 @@ public sealed class BehaviorFactTests
     {
         var clock = new FakeClock(); var facts = new List<BehaviorFact>();
         var c = Create(clock, facts, new PetSettings { Mode = CompanionMode.Work }, externalSpeech: true);
+        c.StartScheduledWork(5000);
         Assert.Equal(BehaviorSpeechScene.WorkStart, Assert.Single(facts).Scene);
         Assert.Null(c.SpeechText);
         Finish(clock, c); Finish(clock, c); c.Click();

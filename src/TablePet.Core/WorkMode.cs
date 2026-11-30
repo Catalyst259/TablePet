@@ -20,15 +20,26 @@ public sealed partial class BehaviorController
     private string? _speechText;
     private long _speechStartedAt;
     private int _speechDurationMs;
+    private bool _taskActive;
+    private bool _finishOffered;
+    private int _activeWorkDurationMs;
+    private long? _restingAt;
 
-    public CompanionMode Mode => Settings.Mode == CompanionMode.Work && CanWork ? CompanionMode.Work : CompanionMode.Daily;
+    public CompanionMode Mode => _taskActive && CanWork ? CompanionMode.Work : CompanionMode.Daily;
+    public bool FinishOffered => _finishOffered;
+    public bool IsWorkResting => _restingAt is not null;
+    public bool CanStartScheduledWork => !_taskActive && !WorkSessionActive;
+    // Wait for complete daily actions/reactions, but never wait for a looping sleep pose to end.
+    public bool CanShowWorkStartPrompt => CanStartScheduledWork && !IsDragging && !IsSuspended &&
+        ((State == PetState.Idle && Player.CurrentClip?.Name == "idle" && ReactionPhase == ReactionPhase.None) ||
+         (State == PetState.Sleep && Player.CurrentClip?.Name == "sleep_loop"));
     public bool CanWork => _canWork;
     public WorkPhase WorkPhase { get; private set; }
     private bool WorkSessionActive => WorkPhase != WorkPhase.None;
     private long WorkNow => _workPausedAt ?? (IsDragging ? _dragStartedAt : _clock.NowMilliseconds);
     private bool WorkFrozen => WorkSessionActive && (IsSuspended || IsDragging || (AutomaticActionsPaused && Mode == CompanionMode.Work));
-    public long WorkRemainingMs => WorkPhase is WorkPhase.Working or WorkPhase.WaitingForBlink
-        ? Math.Max(0, _workStartedAt + Settings.WorkDurationMs - WorkNow) : Settings.WorkDurationMs;
+    public long WorkRemainingMs => _taskActive && _workRoundId is not null
+        ? Math.Max(0, _workStartedAt + _activeWorkDurationMs - (_restingAt ?? WorkNow)) : _activeWorkDurationMs;
     public long BreakRemainingMs => _breakStartedAt is { } start
         ? Math.Max(0, start + Settings.BreakDurationMs - WorkNow) : Settings.BreakDurationMs;
     public string? SpeechText => _speechText is not null && SpeechElapsedMs < _speechDurationMs ? _speechText : null;
@@ -71,38 +82,47 @@ public sealed partial class BehaviorController
             && new[] { "work_enter", "work_loop", "work_exit", "work_props", "yawn" }.All(Valid)
             && !_clips["work_enter"].Loop && _clips["work_loop"].Loop && !_clips["work_exit"].Loop
             && !_clips["yawn"].Loop && _clips["yawn"].Frames[0].File == idle && _clips["yawn"].Frames[^1].File == idle;
-        if (Mode == CompanionMode.Work) RequestWorkStart();
     }
 
-    private void ApplyWorkSettings(CompanionMode previousMode)
+    public void StartScheduledWork(int durationMs)
     {
-        if (Mode == CompanionMode.Work)
-        {
-            _leaveWork = false;
-            if (!WorkSessionActive) RequestWorkStart();
-            else if (previousMode == CompanionMode.Daily && WorkPhase == WorkPhase.WaitingForBlink
-                && WorkNow < _workStartedAt + Settings.WorkDurationMs)
-            {
-                _workExitDueAt = null;
-                WorkPhase = WorkPhase.Working;
-                // Returning before the visual exit may resume the same animation,
-                // but the cancelled round must never later become a completed one.
-                if (_workRoundEnded) StartWorkRoundFact();
-            }
-            return;
-        }
-        if (!WorkSessionActive) return;
-        EndWorkRoundFact(WorkEndReason.UserCancelled);
-        EndBreakFact(WorkEndReason.UserCancelled);
+        if (!CanStartScheduledWork) throw new InvalidOperationException("请先结束或取消当前工作。");
+        if (!CanWork) throw new InvalidOperationException("工作动画素材不可用。");
+        if (durationMs <= 0) throw new ArgumentOutOfRangeException(nameof(durationMs));
+        _restingAt = null;
+        _activeWorkDurationMs = durationMs;
+        _taskActive = true;
+        _finishOffered = false;
+        RequestWorkStart();
+    }
+
+    public void EndScheduledWork()
+    {
+        if (!_taskActive || !WorkSessionActive || _finishOffered == false) return;
+        LeaveScheduledWork(WorkEndReason.DeadlineReached);
+    }
+
+    public void CancelScheduledWork()
+    {
+        if (!_taskActive) return;
+        LeaveScheduledWork(WorkEndReason.UserCancelled);
+    }
+
+    private void LeaveScheduledWork(WorkEndReason reason)
+    {
+        _finishOffered = false;
+        _speechText = null;
+        EndWorkRoundFact(reason);
+        EndBreakFact(reason);
         _restInteractionId = null;
+        _taskActive = false;
         _leaveWork = true;
-        // An explicit return to daily mode may finish its transition even when
-        // automatic actions are paused; daily pause never freezes manual input.
         SyncWorkPause();
         switch (WorkPhase)
         {
+            case WorkPhase.None:
             case WorkPhase.WaitingForIdle:
-                CancelPendingWork();
+                CompleteWorkToDaily();
                 break;
             case WorkPhase.Working:
             case WorkPhase.WaitingForBlink:
@@ -111,6 +131,22 @@ public sealed partial class BehaviorController
             case WorkPhase.Resting:
                 BeginWorkWake(WorkPhase.LeavingWake);
                 break;
+            // In-flight entry, exit and reaction animations already check _leaveWork.
+        }
+    }
+
+    public void ToggleResting()
+    {
+        if (!_taskActive || IsSuspended) return;
+        if (WorkPhase == WorkPhase.Resting)
+        {
+            BeginWorkWake(WorkPhase.WakeForNextWork);
+            return;
+        }
+        if (WorkPhase == WorkPhase.Working)
+        {
+            _restingAt = WorkNow;
+            RequestWorkExit();
         }
     }
 
@@ -132,7 +168,7 @@ public sealed partial class BehaviorController
 
     private void StartWorkAnnouncement()
     {
-        if (_leaveWork || Mode != CompanionMode.Work) { CompleteWorkToDaily(); return; }
+        if (_leaveWork || !Mode.Equals(CompanionMode.Work)) { CompleteWorkToDaily(); return; }
         // A completion callback can run before TickWorkMode observes the deadline.
         // Settle the previous break before clearing its clock for the new round.
         if (_breakStartedAt is not null)
@@ -179,19 +215,13 @@ public sealed partial class BehaviorController
         if (!WorkSessionActive) return false;
         if (WorkPhase == WorkPhase.WaitingForIdle) return false;
         var now = WorkNow;
-        // The break deadline is a fact even when a click's wake/yawn is still
-        // finishing; the animation may continue without extending this round.
-        if (_breakStartedAt is not null && BreakRemainingMs == 0)
-            EndBreakFact(WorkEndReason.DeadlineReached);
-        if (WorkPhase == WorkPhase.Working && now >= _workStartedAt + Settings.WorkDurationMs)
+        if (WorkPhase == WorkPhase.Working && _taskActive && !_finishOffered && now >= _workStartedAt + _activeWorkDurationMs)
         {
-            EndWorkRoundFact(WorkEndReason.DeadlineReached);
-            RequestWorkExit();
+            _finishOffered = true;
+            ShowSpeech("时间到咯，休息一下吧", int.MaxValue);
         }
         else if (WorkPhase == WorkPhase.WaitingForBlink && now >= _workExitDueAt)
             StartWorkExit();
-        else if (WorkPhase == WorkPhase.Resting && BreakRemainingMs == 0)
-            BeginWorkWake(_leaveWork ? WorkPhase.LeavingWake : WorkPhase.WakeForNextWork);
         return true;
     }
 
@@ -243,9 +273,22 @@ public sealed partial class BehaviorController
                 else WorkPlay(WorkPhase.Entering, "work_enter");
                 break;
             case WorkPhase.Entering:
-                _workStartedAt = WorkNow;
+                if (_leaveWork) { CompleteWorkToDaily(); break; }
+                if (_restingAt is { } resting)
+                {
+                    var paused = WorkNow - resting;
+                    _workStartedAt += paused;
+                    _workFactStartedAt += paused;
+                    _restingAt = null;
+                    EndBreakFact(WorkEndReason.UserCancelled);
+                    _breakStartedAt = null;
+                }
+                else
+                {
+                    _workStartedAt = WorkNow;
+                    StartWorkRoundFact();
+                }
                 WorkPlay(WorkPhase.Working, "work_loop", loop: true);
-                StartWorkRoundFact();
                 if (_leaveWork)
                 {
                     EndWorkRoundFact(WorkEndReason.UserCancelled);
@@ -254,7 +297,6 @@ public sealed partial class BehaviorController
                 break;
             case WorkPhase.Exiting:
                 if (_leaveWork) CompleteWorkToDaily();
-                else if (_exitToDaily) StartWorkAnnouncement();
                 else
                 {
                     WorkPlay(WorkPhase.AnnouncingBreak, "wink", PetState.React, ReactionPhase.Wink);
@@ -267,11 +309,11 @@ public sealed partial class BehaviorController
                 break;
             case WorkPhase.FallingAsleep:
                 if (_leaveWork) BeginWorkWake(WorkPhase.LeavingWake);
-                else if (_breakStartedAt is not null && BreakRemainingMs == 0) BeginWorkWake(WorkPhase.WakeForNextWork);
                 else
                 {
                     var firstSleep = _breakStartedAt is null;
                     _breakStartedAt ??= WorkNow;
+                    _restingAt ??= WorkNow;
                     WorkPlay(WorkPhase.Resting, "sleep_loop", PetState.Sleep, loop: true);
                     if (firstSleep) StartBreakFact();
                 }
@@ -292,11 +334,12 @@ public sealed partial class BehaviorController
                     CueSpeech(BehaviorSpeechScene.RestClick, "和我一起休息", (int)Math.Min(int.MaxValue, _clips["yawn"].DurationMs), _restInteractionId);
                     _restInteractionId = null;
                 }
+                else if (WorkPhase == WorkPhase.WakeForNextWork)
+                    WorkPlay(WorkPhase.Entering, "work_enter");
                 else StartWorkAnnouncement();
                 break;
             case WorkPhase.RestYawn:
                 if (_leaveWork) CompleteWorkToDaily();
-                else if (BreakRemainingMs == 0) StartWorkAnnouncement();
                 else WorkPlay(WorkPhase.FallingAsleep, "fall_asleep", PetState.FallAsleep);
                 break;
         }
@@ -314,6 +357,9 @@ public sealed partial class BehaviorController
             _workPausedAt = null;
         }
         WorkPhase = WorkPhase.None;
+        _taskActive = false;
+        _finishOffered = false;
+        _restingAt = null;
         _breakStartedAt = _workExitDueAt = null;
         _speechText = null;
         _leaveWork = false;
@@ -355,6 +401,7 @@ public sealed partial class BehaviorController
         _workPhaseStartedAt += delta;
         _workStartedAt += delta;
         _workFactStartedAt += delta;
+        if (_restingAt is { } resting) _restingAt = resting + delta;
         if (_breakStartedAt is { } start) _breakStartedAt = start + delta;
         if (_workExitDueAt is { } exit) _workExitDueAt = exit + delta;
         _speechStartedAt += delta;
@@ -364,9 +411,8 @@ public sealed partial class BehaviorController
     private long WorkNextUpdate(long delay)
     {
         var now = WorkNow;
-        if (WorkPhase == WorkPhase.Working) delay = Math.Min(delay, Math.Max(0, _workStartedAt + Settings.WorkDurationMs - now));
+        if (WorkPhase == WorkPhase.Working && !_finishOffered) delay = Math.Min(delay, Math.Max(0, _workStartedAt + _activeWorkDurationMs - now));
         if (WorkPhase == WorkPhase.WaitingForBlink && _workExitDueAt is { } exit) delay = Math.Min(delay, Math.Max(0, exit - now));
-        if (WorkPhase == WorkPhase.Resting) delay = Math.Min(delay, BreakRemainingMs);
         if (SpeechText is not null) delay = Math.Min(delay, Math.Max(1, _speechDurationMs - SpeechElapsedMs));
         // Separate opacity/body layers also need refresh when a pack deduplicates frames.
         if (WorkPhase is WorkPhase.Entering or WorkPhase.Working or WorkPhase.WaitingForBlink or WorkPhase.Exiting)

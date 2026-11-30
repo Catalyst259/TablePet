@@ -56,7 +56,7 @@ public sealed class DynamicTransitionCadenceTests
             Advance(clock, controller, 1);
             Advance(clock, controller, phase * 1000d / 60 + 0.001);
             var visible = controller.Player.CurrentFrame!.File;
-            if (work) controller.ApplySettings(controller.Settings with { Mode = CompanionMode.Work });
+            if (work) controller.StartScheduledWork(10000);
             else controller.Hover();
             Assert.Equal(work ? "work_sleep_return" : "return_to_idle", controller.Player.CurrentClip!.Name);
             Assert.Equal(visible, controller.Player.CurrentFrame!.File);
@@ -86,20 +86,26 @@ public sealed class DynamicTransitionCadenceTests
     }
 
     [Fact]
-    public void WorkDeadlineInsidePresentationStartsExitOnThatPresentation()
+    public void WorkDeadlineWaitsForConfirmationThenExitUsesItsOwnPresentationClock()
     {
         var clock = new PreciseClock();
         var controller = Create(clock, new PetSettings { Mode = CompanionMode.Work, WorkDurationMs = 100 });
         Assert.True(controller.CanWork);
+        controller.StartScheduledWork(100);
         Advance(clock, controller, controller.Player.CurrentClip!.DurationMs);
         Advance(clock, controller, controller.Player.CurrentClip!.DurationMs);
         Assert.Equal(WorkPhase.Working, controller.WorkPhase);
         var workStart = clock.PreciseMilliseconds;
         clock.PreciseMilliseconds = workStart + 100.7;
         controller.Tick(TimeSpan.FromSeconds(10));
+        Assert.True(controller.FinishOffered);
+        controller.EndScheduledWork();
         Assert.Equal("work_exit", controller.Player.CurrentClip!.Name);
         clock.PreciseMilliseconds = workStart + 116;
         controller.Tick(TimeSpan.FromTicks(100166666));
+        Assert.Equal(0, controller.Player.FrameIndex);
+        clock.PreciseMilliseconds = workStart + 133;
+        controller.Tick(TimeSpan.FromTicks(100333333));
         Assert.Equal(1, controller.Player.FrameIndex);
     }
 
@@ -164,7 +170,7 @@ public sealed class DynamicTransitionCadenceTests
             Advance(clock, controller, clips["fall_asleep"].DurationMs);
             Assert.Equal(PetState.Sleep, controller.State);
             Advance(clock, controller, phase * 1000d / 60 + 0.001);
-            if (route == "work_sleep_to_wake") controller.ApplySettings(controller.Settings with { Mode = CompanionMode.Work });
+            if (route == "work_sleep_to_wake") controller.StartScheduledWork(10000);
             else controller.Hover();
             return (controller, clock);
         }

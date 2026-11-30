@@ -1,0 +1,17 @@
+<Window x:Class="TablePet.App.WorkPanelWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="TablePet · 工作" Width="440" Height="520" MinWidth="360" MinHeight="320" WindowStartupLocation="CenterScreen" Background="#FFF9F7" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#352B35" UseLayoutRounding="True">
+ <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="WorkUiStyles.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary></Window.Resources>
+ <DockPanel Margin="24">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock Text="工作清单" FontSize="23" FontWeight="SemiBold"/>
+   <TextBlock Text="安排一件事，让小猫陪你一起做。" Foreground="#8D7480" Margin="0,6,0,18"/>
+   <Button Content="＋ 新增工作" HorizontalAlignment="Left" Margin="0,0,0,18" Click="Add_Click"/>
+  </StackPanel>
+  <Grid>
+   <TextBlock x:Name="EmptyHint" Text="还没有安排工作" Foreground="#9B8791" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   <ListBox x:Name="Items" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+   </ListBox>
+  </Grid>
+ </DockPanel>
+</Window>
