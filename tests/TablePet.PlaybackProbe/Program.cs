@@ -27,8 +27,7 @@ internal static partial class Program
             Console.Error.WriteLine("       TablePet.PlaybackProbe --render-meow <asset-root> <output-folder>");
             Console.Error.WriteLine("       TablePet.PlaybackProbe --render-firefly <asset-root> <output-folder>");
             Console.Error.WriteLine("       TablePet.PlaybackProbe --interactive-meow <asset-root> <temp-settings-dir>");
-            Console.Error.WriteLine("       TablePet.PlaybackProbe --render-work <asset-root> <output-folder>");
-            Console.Error.WriteLine("       TablePet.PlaybackProbe --interactive-work <asset-root> <temp-settings-dir>");
+            Console.Error.WriteLine("       TablePet.PlaybackProbe --audit-cadence <asset-root> <report.json>");
             Console.Error.WriteLine("       TablePet.PlaybackProbe --verify-skeletal <old-asset-root> <new-asset-root> <output-folder>");
             return 1;
         }
@@ -41,17 +40,6 @@ internal static partial class Program
         {
             if (args.Length != 3) throw new ArgumentException("Usage: --audit-cadence <asset-root> <report.json>");
             return AuditCadence(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
-        }
-        if (args[0] is "--render-work" or "--interactive-work")
-        {
-            if (args.Length != 3)
-            {
-                Console.Error.WriteLine("Usage: TablePet.PlaybackProbe " + args[0] + " <asset-root> <output-folder>");
-                return 1;
-            }
-            return args[0] == "--render-work"
-                ? RenderWork(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]))
-                : InteractiveWork(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
         }
         if (args[0] == "--render-meow")
         {
@@ -79,6 +67,11 @@ internal static partial class Program
                 return 1;
             }
             return InteractiveMeow(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+        }
+        if (args[0].StartsWith("--", StringComparison.Ordinal) && !Directory.Exists(args[0]))
+        {
+            Console.Error.WriteLine($"Unknown probe option: {args[0]}");
+            return 1;
         }
         var hz = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 60;
         var height = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 240;
