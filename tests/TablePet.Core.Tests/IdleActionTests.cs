@@ -30,6 +30,40 @@ public sealed class IdleActionTests
         controller.Tick();
     }
 
+    [Fact]
+    public void ReplacementConsumesOneIdleOpportunityAndWaitsForSpeechToFinish()
+    {
+        var clock = new FakeClock();
+        var controller = Create(clock, settings: new PetSettings { AutoSleep = false, BlinkMinMs = 100, BlinkMaxMs = 100 });
+        var calls = 0;
+        controller.ReplaceIdleAction = () => ++calls == 1 ? 4500 : 0;
+        var token = controller.Player.Token;
+        Advance(clock, controller, 99);
+        Assert.Equal(0, calls);
+        Advance(clock, controller, 1);
+        Assert.Equal(1, calls);
+        Assert.Equal(token, controller.Player.Token);
+        Assert.Equal("idle", controller.Player.CurrentClip!.Name);
+        Assert.Equal(4700, controller.NextIdleActionAt);
+        Advance(clock, controller, 4599);
+        Assert.Equal(1, calls);
+        Advance(clock, controller, 1);
+        Assert.Equal(2, calls);
+        Assert.Equal("yawn", controller.Player.CurrentClip!.Name);
+    }
+
+    [Fact]
+    public void PausedAutomaticActionsDoNotConsumeReplacement()
+    {
+        var clock = new FakeClock();
+        var controller = Create(clock);
+        var calls = 0;
+        controller.ReplaceIdleAction = () => { calls++; return 4500; };
+        controller.SetAutomaticActionsPaused(true);
+        Advance(clock, controller, 1000);
+        Assert.Equal(0, calls);
+    }
+
     [Theory]
     [InlineData(1, "blink")]
     [InlineData(4, "blink")]

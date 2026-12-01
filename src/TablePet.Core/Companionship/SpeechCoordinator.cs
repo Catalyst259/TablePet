@@ -70,6 +70,32 @@ public sealed class SpeechCoordinator
         Pump(context, now);
     }
 
+    public const string MemoryReminderText = "刚刚获得了新回忆，快看看吧~";
+    public const int MemoryReminderDurationMs = 4500;
+
+    public bool TryShowMemoryReminder(CompanionSpeechContext context)
+    {
+        Advance(context, _clock.NowMilliseconds);
+        if (!context.Enabled || !context.AllowMilestone || !context.Visible || context.Paused ||
+            context.MenusOpen || context.IsWorkMode || _pending is not null || _active is not null) return false;
+        _active = new(MemoryReminderText, MemoryReminderDurationMs, 1, true);
+        return true;
+    }
+
+    public bool TryShowAmbient(CompanionSpeechContext context, string text)
+    {
+        Advance(context, _clock.NowMilliseconds);
+        if (!context.Enabled || !context.AllowMilestone || !context.Visible || context.Paused ||
+            context.MenusOpen || context.IsWorkMode || _pending is not null || _active is not null) return false;
+        _active = new(text, Math.Clamp(2200 + text.Length * 100, 3000, 4500), 0, true) { IsAmbient = true };
+        return true;
+    }
+
+    public void ClearAmbient()
+    {
+        if (_active?.IsAmbient == true) _active = null;
+    }
+
     public void Tick(CompanionSpeechContext context)
     {
         var now = _clock.NowMilliseconds;
@@ -235,6 +261,7 @@ public sealed class SpeechCoordinator
 
     private sealed class ActiveSpeech(string text, int durationMs, int priority, bool isExtra)
     {
+        public bool IsAmbient { get; init; }
         public string Text { get; } = text;
         public int DurationMs { get; } = durationMs;
         public int Priority { get; } = priority;

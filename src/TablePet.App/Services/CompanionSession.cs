@@ -19,6 +19,11 @@ public sealed class CompanionSession : IDisposable
     private readonly Dispatcher _dispatcher;
     private PetSettings _settings;
     private bool _disposed;
+    private readonly Func<int, int>? _ambientNext;
+    private AmbientSpeech _ambient = new();
+    private AmbientSpeechMode _ambientMode;
+    private readonly HashSet<string> _knownMemories = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pendingMemoryNotices = new(StringComparer.Ordinal);
     private bool _manualWorkAnnouncement;
     private bool _wasWorking;
     private long _lastCheckpoint;
@@ -28,9 +33,10 @@ public sealed class CompanionSession : IDisposable
     private long? _currentWorkRoundId;
 
     public CompanionSession(IClock clock, BehaviorController behavior, PetSettings settings,
-        Func<CompanionHostContext> context, string? statePath = null, ICalendarClock? calendar = null)
+        Func<CompanionHostContext> context, string? statePath = null, ICalendarClock? calendar = null, Func<int, int>? ambientNext = null)
     {
-        _clock = clock; _behavior = behavior; _settings = settings; _context = context;
+        _clock = clock; _behavior = behavior; _settings = settings;
+        _ambientNext = ambientNext; _context = context;
         _calendar = calendar ?? new SystemCalendarClock();
         _dispatcher = Dispatcher.CurrentDispatcher;
         Store = new CompanionStateService(statePath);
@@ -41,6 +47,7 @@ public sealed class CompanionSession : IDisposable
         InitializeState();
         _behavior.ExternalSpeechEnabled = true;
         _behavior.FactOccurred += HandleFact;
+        _behavior.ReplaceIdleAction = TryReplaceIdleAction;
         if (_behavior.SpeechText is { } initialText)
             Speech.HandleCue(new CompanionSpeechCue("work_start", initialText,
                 _behavior.SpeechDurationMs, _clock.NowMilliseconds, UserInitiated: false), SpeechContext());
@@ -59,6 +66,11 @@ public sealed class CompanionSession : IDisposable
         if (Speech is not null) Speech.StateChanged -= StateChanged;
         Engine = new CompanionshipEngine(Store.Current, _clock, _calendar);
         Speech = new SpeechCoordinator(Engine.State, _clock);
+        _knownMemories.Clear();
+        _knownMemories.UnionWith(Engine.State.Memories.Select(m => m.Id));
+        _pendingMemoryNotices.Clear();
+        _ambient = new(_ambientNext);
+        _ambientMode = AmbientSpeechMode.None;
         Engine.SetContext(PresenceContext());
         Engine.SetEnabled(Store.CanWrite && _settings.CompanionshipEnabled);
         Engine.SetTextEnabled(_settings.CompanionTextEnabled);
@@ -119,7 +131,18 @@ public sealed class CompanionSession : IDisposable
         var working = _behavior.Mode == CompanionMode.Work;
         if (_wasWorking && !working) { Speech.Clear(); _manualWorkAnnouncement = false; }
         _wasWorking = working;
-        Speech.Tick(SpeechContext());
+        var context = SpeechContext();
+        var mode = _behavior.CanSpeakAmbient && context.Enabled && context.Visible && !context.MenusOpen && !context.Paused
+            ? _behavior.State == PetState.Sleep ? AmbientSpeechMode.Sleep
+                : _behavior.State == PetState.Idle ? AmbientSpeechMode.Awake : AmbientSpeechMode.None
+            : AmbientSpeechMode.None;
+        if (mode != _ambientMode) Speech.ClearAmbient();
+        _ambientMode = mode;
+        Speech.Tick(context);
+        var canSpeak = !Speech.HasPendingWork && (mode != AmbientSpeechMode.Awake ||
+            !State.Memories.Any(m => !m.IsRead && _pendingMemoryNotices.Contains(m.Id)));
+        var text = _ambient.Tick(_clock.NowMilliseconds, mode, canSpeak, State.Stage, _knownMemories);
+        if (text is not null) Speech.TryShowAmbient(context, text);
     }
 
     public void Activate()
@@ -140,6 +163,7 @@ public sealed class CompanionSession : IDisposable
     {
         var wasEnabled = Engine.Enabled;
         _settings = settings;
+        if (!settings.CompanionshipEnabled || !settings.CompanionTextEnabled) _pendingMemoryNotices.Clear();
         Engine.SetEnabled(Store.CanWrite && settings.CompanionshipEnabled);
         if (!wasEnabled && Engine.Enabled && _currentWorkRoundId is { } round) Engine.WorkStarted(round);
         Engine.SetTextEnabled(settings.CompanionTextEnabled);
@@ -200,8 +224,21 @@ public sealed class CompanionSession : IDisposable
 
     public void MarkMemoriesRead(IEnumerable<string> ids) => Engine.MarkMemoriesRead(ids);
 
+    private int TryReplaceIdleAction()
+    {
+        if (_disposed || _behavior.Mode == CompanionMode.Work) return 0;
+        _pendingMemoryNotices.RemoveWhere(id => !State.Memories.Any(m => m.Id == id && !m.IsRead));
+        if (_pendingMemoryNotices.Count == 0 || !Speech.TryShowMemoryReminder(SpeechContext())) return 0;
+        _pendingMemoryNotices.Clear();
+        PresentationChanged?.Invoke();
+        return SpeechCoordinator.MemoryReminderDurationMs;
+    }
+
     private void StateChanged(bool critical)
     {
+        foreach (var memory in State.Memories)
+            if (_knownMemories.Add(memory.Id) && !memory.IsRead && _settings.CompanionshipEnabled && _settings.CompanionTextEnabled)
+                _pendingMemoryNotices.Add(memory.Id);
         if (critical) Save();
         Changed?.Invoke();
     }
@@ -269,6 +306,7 @@ public sealed class CompanionSession : IDisposable
         Checkpoint();
         _disposed = true;
         _behavior.FactOccurred -= HandleFact;
+        _behavior.ReplaceIdleAction = null;
         Store.Saved -= OnSaved;
         Store.StatusChanged -= OnStoreStatusChanged;
         Engine.StateChanged -= StateChanged;

@@ -196,7 +196,7 @@ public partial class PetWindow : Window
             return;
         }
         var speech = _companion!.Speech;
-        _speechBubble.Update(speech.SpeechElapsedMs, speech.SpeechText!, speech.SpeechDurationMs);
+        _speechBubble.Update(speech.SpeechElapsedMs, speech.SpeechText!, speech.SpeechDurationMs, IsSleepIndicatorActive);
     }
 
     private void UpdateWorkScene()

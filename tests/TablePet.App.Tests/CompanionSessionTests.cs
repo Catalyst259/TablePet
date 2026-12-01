@@ -24,7 +24,7 @@ public sealed class CompanionSessionTests
         public bool Visible { get; private set; } = true;
         public List<BehaviorFact> Facts { get; } = [];
 
-        public SessionHarness(string statePath, PetSettings? settings = null)
+        public SessionHarness(string statePath, PetSettings? settings = null, Func<int, int>? ambientNext = null)
         {
             Settings = settings ?? new PetSettings { AutoSleep = false, CompanionTextEnabled = false };
             Behavior = new BehaviorController(Clock, Pack(), Settings, (min, _) => min);
@@ -32,7 +32,7 @@ public sealed class CompanionSessionTests
                 Visible, true, Behavior.IsDragging,
                 Behavior.Mode == CompanionMode.Work && Behavior.AutomaticActionsPaused,
                 false, false, Behavior.Mode == CompanionMode.Work, 240,
-                AllowMilestone: !Behavior.AutomaticActionsPaused), statePath, Clock);
+                AllowMilestone: !Behavior.AutomaticActionsPaused), statePath, Clock, ambientNext);
             Behavior.FactOccurred += Facts.Add;
         }
 
@@ -95,6 +95,137 @@ public sealed class CompanionSessionTests
             Behavior.FactOccurred -= Facts.Add;
         }
     }
+
+    [Fact]
+    public void AwakeAmbientSpeechDoesNotChangeAnimationOrGrantGrowth() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var h = new SessionHarness(directory.FilePath("ambient.json"), new PetSettings
+            { AutoSleep = false, CompanionTextEnabled = true, BlinkMinMs = 20000, BlinkMaxMs = 20000 }, _ => 0);
+        h.Session.SynchronizeContext();
+        var token = h.Behavior.Player.Token;
+        h.Advance(7499);
+        Assert.Null(h.Session.Speech.SpeechText);
+        h.Advance(1);
+        Assert.Equal("我先在这里待一会儿。", h.Session.Speech.SpeechText);
+        Assert.Equal(token, h.Behavior.Player.Token);
+        Assert.False(h.Session.Engine.HasActiveWindow);
+        Assert.Equal(0, h.Session.State.TotalPoints);
+        h.Behavior.Click();
+        Assert.NotEqual("我先在这里待一会儿。", h.Session.Speech.SpeechText);
+    });
+
+    [Fact]
+    public void NaturalSleepTalkDoesNotWakeCatAndStopsOnWake() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var h = new SessionHarness(directory.FilePath("sleep.json"), new PetSettings
+            { AutoSleep = true, SleepAfterMs = 100, CompanionTextEnabled = true, BlinkMinMs = 20000, BlinkMaxMs = 20000 }, _ => 0);
+        h.Advance(100); h.Finish();
+        Assert.Equal(PetState.Sleep, h.Behavior.State);
+        var token = h.Behavior.Player.Token;
+        h.Advance(9999);
+        Assert.Null(h.Session.Speech.SpeechText);
+        h.Advance(1);
+        Assert.Equal("呼……好舒服。", h.Session.Speech.SpeechText);
+        Assert.Equal(token, h.Behavior.Player.Token);
+        h.Behavior.Hover(); h.Session.UpdatePresentation();
+        Assert.Null(h.Session.Speech.SpeechText);
+    });
+
+    [Fact]
+    public void WorkRestNeverUsesNaturalSleepText() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        var draws = 0;
+        using var h = new SessionHarness(directory.FilePath("work.json"), new PetSettings
+            { AutoSleep = false, CompanionTextEnabled = true }, _ => { draws++; return 0; });
+        h.StartWork();
+        h.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && h.Behavior.WorkPhase != WorkPhase.Resting; i++) h.Finish();
+        h.Advance(30000);
+        Assert.Equal(0, draws);
+    });
+
+    [Fact]
+    public void NewMemoriesReplaceNextDailyIdleActionWithOneReminder() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"),
+            new PetSettings { AutoSleep = false, CompanionTextEnabled = true, BlinkMinMs = 100, BlinkMaxMs = 100 });
+        harness.Session.Engine.GentleWakeCommitted();
+        harness.Session.Engine.WorkStarted(1);
+        harness.Session.Engine.BreakStarted(1);
+        Assert.Null(harness.Session.Speech.SpeechText);
+        var token = harness.Behavior.Player.Token;
+        harness.Advance(100);
+        Assert.Equal(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        Assert.Equal(token, harness.Behavior.Player.Token);
+        Assert.Equal("idle", harness.Behavior.Player.CurrentClip!.Name);
+        Assert.All(harness.Session.State.Memories, m => Assert.False(m.IsRead));
+        harness.Advance(4600);
+        Assert.NotEqual(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        Assert.NotEqual("idle", harness.Behavior.Player.CurrentClip!.Name);
+    });
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("text-disabled")]
+    [InlineData("hidden")]
+    [InlineData("paused")]
+    public void MemoryReminderHonorsReadAndPresentationState(string reason) => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"),
+            new PetSettings { AutoSleep = false, CompanionTextEnabled = true, BlinkMinMs = 100, BlinkMaxMs = 100 });
+        harness.Session.Engine.GentleWakeCommitted();
+        if (reason == "read") harness.Session.MarkMemoriesRead(["first_gentle_wake"]);
+        if (reason == "text-disabled") harness.Apply(harness.Settings with { CompanionTextEnabled = false });
+        if (reason == "hidden") harness.SetVisible(false);
+        if (reason == "paused") harness.PauseWork(true);
+        harness.Advance(100);
+        Assert.NotEqual(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        if (reason == "hidden" || reason == "paused")
+        {
+            harness.SetVisible(true); harness.PauseWork(false);
+            harness.Advance(100);
+            Assert.Equal(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        }
+    });
+
+    [Fact]
+    public void WorkMemoryWaitsUntilReturnToDailyIdle() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"),
+            new PetSettings { AutoSleep = false, CompanionTextEnabled = true, BlinkMinMs = 100, BlinkMaxMs = 100 });
+        harness.StartWork(workMs: 1000);
+        harness.Behavior.ToggleResting();
+        for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+        Assert.Contains(harness.Session.State.Memories, m => m.Id == "first_break_completed");
+        harness.Advance(5000);
+        Assert.NotEqual(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        harness.Behavior.CancelScheduledWork();
+        for (var i = 0; i < 10 && harness.Behavior.WorkPhase != WorkPhase.None; i++) harness.Finish();
+        Assert.Equal(WorkPhase.None, harness.Behavior.WorkPhase);
+        harness.Advance(Math.Max(1, harness.Behavior.NextIdleActionAt - harness.Clock.NowMilliseconds));
+        Assert.Equal(SpeechCoordinator.MemoryReminderText, harness.Session.Speech.SpeechText);
+        Assert.Equal("idle", harness.Behavior.Player.CurrentClip!.Name);
+    });
+
+    [Fact]
+    public void ExistingUnreadMemoriesDoNotReplayReminderAfterRestart() => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        var path = directory.FilePath("companion.json");
+        var settings = new PetSettings { AutoSleep = false, CompanionTextEnabled = true, BlinkMinMs = 100, BlinkMaxMs = 100 };
+        using (var first = new SessionHarness(path, settings)) first.Session.Engine.GentleWakeCommitted();
+        using var restored = new SessionHarness(path, settings);
+        Assert.Single(restored.Session.State.Memories);
+        restored.Advance(100);
+        Assert.NotEqual(SpeechCoordinator.MemoryReminderText, restored.Session.Speech.SpeechText);
+        Assert.NotEqual("idle", restored.Behavior.Player.CurrentClip!.Name);
+    });
 
     private static Dictionary<string, AnimationClip> Pack()
     {

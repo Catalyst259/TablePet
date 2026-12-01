@@ -20,7 +20,7 @@ public sealed record PetSettings
     // Keep these JSON names for compatibility; they now schedule all idle expressions.
     public int BlinkMinMs { get; init; } = 3000;
     public int BlinkMaxMs { get; init; } = 8000;
-    public int SleepAfterMs { get; init; } = 60000;
+    public int SleepAfterMs { get; init; } = 120000;
     // Retained for loading old configurations; hover wakes and click reacts in both modes.
     public TriggerMode TriggerMode { get; init; } = TriggerMode.Hover;
     public int HoverDwellMs { get; init; } = 120;

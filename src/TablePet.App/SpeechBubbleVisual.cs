@@ -17,6 +17,7 @@ internal sealed class SpeechBubbleVisual : FrameworkElement
     private int _durationMs = 1400;
     private double _fontSize = 36;
     private string _text = "喵";
+    private bool _avoidSleepIndicator;
 
     internal string Text => _text;
 
@@ -59,22 +60,28 @@ internal sealed class SpeechBubbleVisual : FrameworkElement
             text.MaxTextWidth = 444;
             text.TextAlignment = TextAlignment.Center;
         }
-        var width = legacy ? 106 : Math.Min(480, Math.Max(106, Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 36));
+        // Wide, single-line dream bubbles sit above the Zzz corridor. At very small
+        // pet sizes keep taller wrapped bubbles on the left instead of shrinking text.
+        var narrowSleep = _avoidSleepIndicator && text.Height + 52 > 138;
+        if (narrowSleep) text.MaxTextWidth = 294;
+        var width = legacy ? 106 : Math.Min(narrowSleep ? 330 : 480, Math.Max(106, Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 36));
         var height = legacy ? 76 : Math.Max(76, Math.Ceiling(text.Height) + 28);
         var fit = Math.Min(1, 390 / (height + 24));
         _fit.ScaleX = _fit.ScaleY = fit;
-        _position.X = 491 - width * fit;
-        _position.Y = 110;
-        var tailTip = Math.Max(8, width - 98);
+        _position.X = _avoidSleepIndicator ? 16 : 491 - width * fit;
+        _position.Y = _avoidSleepIndicator && width * fit > 350
+            ? Math.Max(8, 146 - (height + 24) * fit) : 110;
+        var tailTip = _avoidSleepIndicator ? Math.Min(98, width - 8) : Math.Max(8, width - 98);
+        var tailDirection = _avoidSleepIndicator ? -1 : 1;
         _pop.CenterX = tailTip;
         _pop.CenterY = height + 18;
 
         var tail = new StreamGeometry();
         using (var geometry = tail.Open())
         {
-            geometry.BeginFigure(new Point(tailTip + 10, height - 8), true, true);
+            geometry.BeginFigure(new Point(tailTip + tailDirection * 10, height - 8), true, true);
             geometry.LineTo(new Point(tailTip, height + 18), true, false);
-            geometry.LineTo(new Point(tailTip + 34, height - 8), true, false);
+            geometry.LineTo(new Point(tailTip + tailDirection * 34, height - 8), true, false);
         }
         tail.Freeze();
         var shape = Geometry.Combine(new RectangleGeometry(new Rect(0, 0, width, height), 24, 24),
@@ -118,9 +125,10 @@ internal sealed class SpeechBubbleVisual : FrameworkElement
 
     public void Update(long elapsedMs) => Update(elapsedMs, "喵", 1400);
 
-    public void Update(long elapsedMs, string text, int durationMs)
+    public void Update(long elapsedMs, string text, int durationMs, bool avoidSleepIndicator = false)
     {
-        var changed = _text != text || _durationMs != durationMs;
+        var changed = _text != text || _durationMs != durationMs || _avoidSleepIndicator != avoidSleepIndicator;
+        if (_avoidSleepIndicator != avoidSleepIndicator) { _avoidSleepIndicator = avoidSleepIndicator; DrawBubble(); }
         if (_text != text)
         {
             _text = text;

@@ -43,6 +43,63 @@ public sealed class BehaviorTests
     }
 
     [Fact]
+    public void NaturalSleepWakesAfterTwentyMinutesWithoutInteractionAndStartsFullQuietPeriod()
+    {
+        var clock = new FakeClock();
+        var facts = new List<BehaviorFact>();
+        var controller = new BehaviorController(clock, Clips(), new PetSettings
+        { BlinkMinMs = 200000, BlinkMaxMs = 200000 }, (min, _) => min, factSink: facts.Add);
+        Assert.Equal(120000, controller.Settings.SleepAfterMs);
+        Advance(clock, controller, 119999);
+        Assert.Equal(PetState.Idle, controller.State);
+        Advance(clock, controller, 1);
+        Advance(clock, controller, 300);
+        Assert.Equal(PetState.Sleep, controller.State);
+        for (var cycle = 0; cycle < 2; cycle++)
+        {
+            Advance(clock, controller, 1199999);
+            Assert.Equal(PetState.Sleep, controller.State);
+            Assert.Equal(1, controller.NextUpdateInMs);
+            Advance(clock, controller, 1);
+            Assert.Equal(PetState.Wake, controller.State);
+            for (var i = 0; i < 3 && controller.State == PetState.Wake; i++)
+                Advance(clock, controller, controller.Player.CurrentClip!.DurationMs);
+            Assert.Equal(PetState.Idle, controller.State);
+            Assert.Equal(0, controller.LastPetInteraction);
+            Assert.Empty(facts);
+            Advance(clock, controller, 119999);
+            Assert.Equal(PetState.Idle, controller.State);
+            Advance(clock, controller, 1);
+            Assert.Equal(PetState.FallAsleep, controller.State);
+            Advance(clock, controller, 300);
+        }
+    }
+
+    [Theory]
+    [InlineData("suspended")]
+    [InlineData("paused")]
+    [InlineData("busy")]
+    public void NaturalWakeWaitsUntilAutomaticActionsAreAllowed(string reason)
+    {
+        var clock = new FakeClock();
+        var controller = Create(clock, new PetSettings { SleepAfterMs = 100 });
+        Advance(clock, controller, 100);
+        Advance(clock, controller, 300);
+        void Block(bool value)
+        {
+            if (reason == "suspended") controller.SetSuspended(value);
+            else if (reason == "paused") controller.SetAutomaticActionsPaused(value);
+            else controller.SetInputBusy(value);
+        }
+        Block(true);
+        Advance(clock, controller, 1200000);
+        Assert.Equal(PetState.Sleep, controller.State);
+        Block(false);
+        controller.Tick();
+        Assert.Equal(PetState.Wake, controller.State);
+    }
+
+    [Fact]
     public void SleepWinsWhenBlinkAndSleepAreDueTogether()
     {
         var clock = new FakeClock();

@@ -164,7 +164,7 @@ public sealed class WorkModeTests
     public void RestNeverAutomaticallyWakesAndBoardResumesWork()
     {
         var clock = new FakeClock(); var c = Resting(clock);
-        Advance(clock, c, 300000); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
+        Advance(clock, c, 1200001); Assert.Equal(WorkPhase.Resting, c.WorkPhase);
         c.ToggleResting(); FinishWake(clock, c); Finish(clock, c);
         Assert.Equal(WorkPhase.Working, c.WorkPhase);
 

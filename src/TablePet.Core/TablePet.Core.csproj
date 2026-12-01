@@ -9,5 +9,6 @@
     <EmbeddedResource Include="Companionship/companion-content.zh-CN.json"
                       WithCulture="false"
                       LogicalName="TablePet.Core.Companionship.companion-content.zh-CN.json" />
+    <EmbeddedResource Include="Companionship/ambient-content.zh-CN.json" WithCulture="false" LogicalName="TablePet.Core.Companionship.ambient-content.zh-CN.json" />
   </ItemGroup>
 </Project>

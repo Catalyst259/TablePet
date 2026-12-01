@@ -1,0 +1,338 @@
+[
+  {
+    "Id": "ambient.Awake.new.01",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "我先在这里待一会儿。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.new.02",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "这里躺着刚刚好。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.new.03",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "可以摸摸我呀。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.new.04",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "唔，有点想打盹。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.new.05",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "今天不太想动。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.new.06",
+    "Stage": "new",
+    "Mode": "Awake",
+    "Text": "刚才想起那只萤火虫了。",
+    "MemoryId": "first_firefly_visit"
+  },
+  {
+    "Id": "ambient.Awake.familiar.01",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "想被摸摸了。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.familiar.02",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "我就待这儿啦。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.familiar.03",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "陪我发会儿呆吧。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.familiar.04",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "你忙，我再趴一会儿。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.familiar.05",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "没什么，就是想叫叫你。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.familiar.06",
+    "Stage": "familiar",
+    "Mode": "Awake",
+    "Text": "上次一起歇着，挺舒服的。",
+    "MemoryId": "first_break_completed"
+  },
+  {
+    "Id": "ambient.Awake.close.01",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "过来摸摸我嘛。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.close.02",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "和你待着，不容易无聊。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.close.03",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "今天也想多陪你一会儿。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.close.04",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "不用说话，这样就挺好。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.close.05",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "那次醒来见到你，好开心。",
+    "MemoryId": "first_gentle_wake"
+  },
+  {
+    "Id": "ambient.Awake.close.06",
+    "Stage": "close",
+    "Mode": "Awake",
+    "Text": "还记得那只萤火虫吗？",
+    "MemoryId": "first_firefly_visit"
+  },
+  {
+    "Id": "ambient.Awake.in_sync.01",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "你忙你的，我就在旁边。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.in_sync.02",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "都这么熟了，再摸摸嘛。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.in_sync.03",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "没什么事，也想陪着你。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.in_sync.04",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "就这么待着，我很喜欢。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Awake.in_sync.05",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "还记得刚见面那会儿呢。",
+    "MemoryId": "first_day"
+  },
+  {
+    "Id": "ambient.Awake.in_sync.06",
+    "Stage": "in_sync",
+    "Mode": "Awake",
+    "Text": "又想起我们一起歇着的时候了。",
+    "MemoryId": "first_break_completed"
+  },
+  {
+    "Id": "ambient.Sleep.new.01",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "呼……好舒服。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.new.02",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "嗯……再睡一会儿。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.new.03",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "草莓……好大的草莓……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.new.04",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "唔……软软的……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.new.05",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "呼噜……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.new.06",
+    "Stage": "new",
+    "Mode": "Sleep",
+    "Text": "小亮点……飞慢一点……",
+    "MemoryId": "first_firefly_visit"
+  },
+  {
+    "Id": "ambient.Sleep.familiar.01",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "再摸一下……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.familiar.02",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "嗯……不想起来。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.familiar.03",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "草莓……留一颗……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.familiar.04",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "呼……睡舒服了。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.familiar.05",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "唔……还没吃完呢……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.familiar.06",
+    "Stage": "familiar",
+    "Mode": "Sleep",
+    "Text": "歇一会儿……不着急……",
+    "MemoryId": "first_break_completed"
+  },
+  {
+    "Id": "ambient.Sleep.close.01",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "嗯……再摸摸……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.close.02",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "梦里……也碰见你啦。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.close.03",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "唔……这儿暖和。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.close.04",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "呼噜……舒服……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.close.05",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "嗯……是你呀……",
+    "MemoryId": "first_gentle_wake"
+  },
+  {
+    "Id": "ambient.Sleep.close.06",
+    "Stage": "close",
+    "Mode": "Sleep",
+    "Text": "小萤火虫……又来啦……",
+    "MemoryId": "first_firefly_visit"
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.01",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "嗯……还是这里舒服。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.02",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "再一会儿……就一会儿……",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.03",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "唔……还想再睡。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.04",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "呼……好安心。",
+    "MemoryId": null
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.05",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "第一次见面……嘿嘿……",
+    "MemoryId": "first_day"
+  },
+  {
+    "Id": "ambient.Sleep.in_sync.06",
+    "Stage": "in_sync",
+    "Mode": "Sleep",
+    "Text": "嗯……一起歇会儿……",
+    "MemoryId": "first_break_completed"
+  }
+]

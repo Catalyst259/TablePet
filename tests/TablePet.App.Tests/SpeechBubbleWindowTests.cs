@@ -12,6 +12,44 @@ namespace TablePet.App.Tests;
 public sealed class SpeechBubbleWindowTests
 {
     [Theory]
+    [InlineData(120, 96)]
+    [InlineData(240, 144)]
+    [InlineData(480, 192)]
+    public void SleepingSpeechAvoidsAllAnimatedZzzPixels(int size, int dpi) => Sta.Run(() =>
+    {
+        var bubble = new SpeechBubbleVisual();
+        var zzz = new SleepIndicatorVisual();
+        foreach (var visual in new FrameworkElement[] { bubble, zzz })
+        {
+            visual.Measure(new Size(size, size));
+            visual.Arrange(new Rect(0, 0, size, size));
+            visual.UpdateLayout();
+        }
+        var pixels = (int)(size * dpi / 96d);
+        byte[] RenderPixels(FrameworkElement visual)
+        {
+            var bitmap = new RenderTargetBitmap(pixels, pixels, dpi, dpi, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var data = new byte[pixels * pixels * 4];
+            bitmap.CopyPixels(data, pixels * 4, 0);
+            return data;
+        }
+        foreach (var line in TablePet.Core.AmbientSpeech.Lines.Where(l => l.Mode == "Sleep"))
+        {
+            bubble.Update(700, line.Text, 4000, avoidSleepIndicator: true);
+            var speechPixels = RenderPixels(bubble);
+            Assert.Contains(speechPixels.Where((_, i) => i % 4 == 3), alpha => alpha > 0);
+            foreach (var time in new[] { 500, 1200, 1800, 2600 })
+            {
+                zzz.Update(time);
+                var sleepPixels = RenderPixels(zzz);
+                for (var i = 3; i < speechPixels.Length; i += 4)
+                    Assert.False(speechPixels[i] > 0 && sleepPixels[i] > 0, $"Overlap: {line.Text}, {size}, {dpi}, {time}");
+            }
+        }
+    });
+
+    [Theory]
     [InlineData("工作呢，别打扰我", 1500)]
     [InlineData("开始工作啦~", 4400)]
     [InlineData("休息一下吧~", 4400)]

@@ -18,6 +18,10 @@ public sealed partial class BehaviorController
     private long _holdStartedAt;
     private long _dragStartedAt;
     private long _sleepOrigin;
+    private long _naturalSleepStartedAt;
+    private const long NaturalSleepDurationMs = 20 * 60 * 1000;
+    private bool CanWakeNaturally => State == PetState.Sleep && WorkPhase == WorkPhase.None
+        && !AutomaticActionsPaused && !_inputBusy;
     private long? _reactionEndedAt;
     private PetState _suspendedState;
     private bool _inputBusy;
@@ -58,10 +62,13 @@ public sealed partial class BehaviorController
     }
 
     public event Action<PetState>? StateChanged;
+    /// <summary>Called only when a daily idle action is due. A positive speech duration replaces that action.</summary>
+    public Func<int>? ReplaceIdleAction { get; set; }
     public AnimationPlayer Player { get; }
     public PetSettings Settings { get; private set; }
     public PetState State { get; private set; } = PetState.Idle;
     public ReactionPhase ReactionPhase { get; private set; }
+    public bool CanSpeakAmbient => !_inputBusy && !IsDragging && !IsSuspended && !AutomaticActionsPaused && WorkPhase == WorkPhase.None;
     public bool IsDragging { get; private set; }
     public bool IsSuspended { get; private set; }
     public bool AutomaticActionsPaused { get; private set; }
@@ -84,6 +91,13 @@ public sealed partial class BehaviorController
         Player.Tick(presentationTime);
         if (TickWorkMode()) return;
         var now = _clock.NowMilliseconds;
+        if (CanWakeNaturally && now >= _naturalSleepStartedAt + NaturalSleepDurationMs)
+        {
+            _reactionAfterWake = ReactionKind.None;
+            SetState(PetState.Wake);
+            if (!ReturnLoopToStart("sleep_to_wake")) Play("wake");
+            return;
+        }
         if (ReactionPhase == ReactionPhase.Hold && now >= _holdStartedAt + Settings.HoldMs)
         {
             ReactionPhase = ReactionPhase.Settle;
@@ -280,6 +294,7 @@ public sealed partial class BehaviorController
                 else EnterIdle();
                 break;
             case PetState.FallAsleep:
+                _naturalSleepStartedAt = _clock.NowMilliseconds;
                 SetState(PetState.Sleep);
                 Play("sleep_loop", loop: true);
                 break;
@@ -288,7 +303,7 @@ public sealed partial class BehaviorController
                 else if (_reactionAfterWake != ReactionKind.None) BeginReaction(_reactionAfterWake);
                 else
                 {
-                    // Start a full quiet period once the hover wake is visibly complete.
+                    // Start a full quiet period once waking is visibly complete.
                     _sleepOrigin = _clock.NowMilliseconds;
                     EnterIdle();
                 }
@@ -321,6 +336,8 @@ public sealed partial class BehaviorController
             var delay = Player.NextUpdateInMs;
             if (WorkSessionActive && WorkPhase != WorkPhase.WaitingForIdle) return WorkNextUpdate(delay);
             var now = _clock.NowMilliseconds;
+            if (CanWakeNaturally)
+                delay = Math.Min(delay, Math.Max(0, _naturalSleepStartedAt + NaturalSleepDurationMs - now));
             if (ReactionPhase == ReactionPhase.Hold)
                 delay = Math.Min(delay, Math.Max(0, _holdStartedAt + Settings.HoldMs - now));
             if (State == PetState.Idle && Player.CurrentClip?.Name == "idle" && !AutomaticActionsPaused && !_inputBusy)
@@ -460,6 +477,13 @@ public sealed partial class BehaviorController
 
     private void PlayNextIdleAction()
     {
+        var replacementDuration = ReplaceIdleAction?.Invoke() ?? 0;
+        if (replacementDuration > 0)
+        {
+            ScheduleBlink();
+            NextBlinkAt += replacementDuration;
+            return;
+        }
         var choices = IdleActions;
         var selected = choices[0];
         if (choices.Count > 1)

@@ -46,7 +46,7 @@ public sealed class SpeechBubbleWindow : Window
 
     public void Update(long elapsedMs) => Update(elapsedMs, "喵", 1400);
 
-    public void Update(long elapsedMs, string text, int durationMs)
+    public void Update(long elapsedMs, string text, int durationMs, bool avoidSleepIndicator = false)
     {
         Dispatcher.VerifyAccess();
         if (_closed) return;
@@ -56,7 +56,7 @@ public sealed class SpeechBubbleWindow : Window
             if (IsVisible) Hide();
             return;
         }
-        _bubble.Update(elapsedMs, text, durationMs);
+        _bubble.Update(elapsedMs, text, durationMs, avoidSleepIndicator);
         if (IsVisible) return;
         PlatformService.ShowDecorationWindow(_pet, this);
         SyncBounds();
