@@ -41,6 +41,19 @@ $runDirectory = Join-Path $workspaceRoot ('artifacts/skeletal-installer-build/' 
 $payload = Join-Path $runDirectory 'payload'
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+. (Join-Path $PSScriptRoot 'package-layout.ps1')
+$allowed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+foreach ($name in $expectedPayloadNames) { if (!$allowed.Add($name)) { throw "Duplicate package path: $name" } }
+$seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+try {
+    foreach ($entry in $archive.Entries) {
+        $name = $entry.FullName.Replace([char]92, [char]47)
+        if ($name.EndsWith('/')) { throw "Directory entries are not expected in release ZIP: $name" }
+        if (!$allowed.Contains($name) -or !$seen.Add($name)) { throw "Unexpected or duplicate installer input: $name" }
+    }
+    if ($seen.Count -ne $allowed.Count) { throw 'Installer input is missing required release files.' }
+} finally { $archive.Dispose() }
 [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $payload)
 foreach ($required in @('TablePet.exe', 'Assets/strawberry-cat/manifest.json', 'Assets/strawberry-cat/fallback.png', 'Assets/strawberry-cat/tray.ico', 'Assets/strawberry-cat/skeletal/pack.json')) {
     if (!(Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) { throw "Incomplete skeletal ZIP: $required" }

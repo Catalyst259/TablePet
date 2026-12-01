@@ -18,9 +18,7 @@ public sealed class CompanionshipEngine
     private bool _critical;
     private long? _workRoundId;
     private long _workQualifiedMs;
-    private long? _completedQualifiedWorkId;
     private long? _breakRoundId;
-    private bool _breakFollowsQualifiedWork;
     private long _breakQualifiedMs;
     private long? _fireflyActionId;
     private bool _fireflyQualified;
@@ -94,22 +92,18 @@ public sealed class CompanionshipEngine
         if (!Enabled || _workRoundId == roundId) return;
         _workRoundId = roundId;
         _workQualifiedMs = 0;
-        _completedQualifiedWorkId = null;
         _breakRoundId = null;
         _breakQualifiedMs = 0;
-        _breakFollowsQualifiedWork = false;
     });
 
     public void WorkEnded(long roundId, bool deadlineReached) => Change(() =>
     {
         AdvanceCore();
         if (_workRoundId != roundId) return;
-        if (Enabled && deadlineReached && _workQualifiedMs >= CompanionshipRules.WorkMemoryMs)
+        if (Enabled && deadlineReached)
         {
             Unlock("first_work_completed");
-            _completedQualifiedWorkId = roundId;
         }
-        else _completedQualifiedWorkId = null;
         _workRoundId = null;
         _workQualifiedMs = 0;
     });
@@ -117,23 +111,18 @@ public sealed class CompanionshipEngine
     public void BreakStarted(long roundId) => Change(() =>
     {
         AdvanceCore();
-        if (!Enabled || _breakRoundId == roundId) return;
+        if (!Enabled || _workRoundId != roundId || _breakRoundId == roundId) return;
         _breakRoundId = roundId;
         _breakQualifiedMs = 0;
-        _breakFollowsQualifiedWork = _completedQualifiedWorkId == roundId ||
-            (_workRoundId == roundId && _workQualifiedMs >= CompanionshipRules.WorkMemoryMs);
-        _completedQualifiedWorkId = null;
+        Unlock("first_break_completed");
     });
 
     public void BreakEnded(long roundId, bool completed) => Change(() =>
     {
         AdvanceCore();
         if (_breakRoundId != roundId) return;
-        if (Enabled && completed && _breakFollowsQualifiedWork && _breakQualifiedMs >= CompanionshipRules.BreakMemoryMs)
-            Unlock("first_break_completed");
         _breakRoundId = null;
         _breakQualifiedMs = 0;
-        _breakFollowsQualifiedWork = false;
     });
 
     public void FireflyStarted(long actionId) => Change(() =>
@@ -350,9 +339,9 @@ public sealed class CompanionshipEngine
 
     private void ClearActivities()
     {
-        _workRoundId = _completedQualifiedWorkId = _breakRoundId = _fireflyActionId = null;
+        _workRoundId = _breakRoundId = _fireflyActionId = null;
         _workQualifiedMs = _breakQualifiedMs = 0;
-        _breakFollowsQualifiedWork = _fireflyQualified = false;
+        _fireflyQualified = false;
     }
 
     private void Changed(bool critical)

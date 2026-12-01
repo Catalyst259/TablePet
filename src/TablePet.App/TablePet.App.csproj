@@ -9,7 +9,7 @@
     <ApplicationIcon Condition="Exists('../../assets/strawberry-cat/tray.ico')">../../assets/strawberry-cat/tray.ico</ApplicationIcon>
     <AssemblyName>TablePet</AssemblyName>
     <RootNamespace>TablePet.App</RootNamespace>
-    <Version>0.7.2-skeletal</Version>
+    <Version>0.7.3-skeletal</Version>
     <Product>TablePet</Product>
     <!-- WPF owns PerMonitorV2 via app.manifest; WinForms is used only for NotifyIcon. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
@@ -18,8 +18,28 @@
   <ItemGroup>
     <InternalsVisibleTo Include="TablePet.App.Tests" />
     <ProjectReference Include="../TablePet.Core/TablePet.Core.csproj" />
-    <Content Include="../../assets/strawberry-cat/skeletal/**" Link="Assets/strawberry-cat/skeletal/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-    <Content Include="../../assets/strawberry-cat/*.json;../../assets/strawberry-cat/*.png;../../assets/strawberry-cat/*.ico" Link="Assets/strawberry-cat/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-    <Content Include="../../assets/strawberry-cat/memories/*.png" Link="Assets/strawberry-cat/memories/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- Exact runtime assets: authoring files and verification reports never ship. -->
+    <Content Include="../../assets/strawberry-cat/fallback.png" Link="Assets/strawberry-cat/fallback.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/manifest.json" Link="Assets/strawberry-cat/manifest.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/tray.ico" Link="Assets/strawberry-cat/tray.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/pack.json" Link="Assets/strawberry-cat/skeletal/pack.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/firefly/firefly.json" Link="Assets/strawberry-cat/skeletal/firefly/firefly.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/firefly/textures.bin.z" Link="Assets/strawberry-cat/skeletal/firefly/textures.bin.z" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/legacy/legacy.bin" Link="Assets/strawberry-cat/skeletal/legacy/legacy.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/legacy/legacy.json" Link="Assets/strawberry-cat/skeletal/legacy/legacy.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/work/work.bin" Link="Assets/strawberry-cat/skeletal/work/work.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/skeletal/work/work.json" Link="Assets/strawberry-cat/skeletal/work/work.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_day.png" Link="Assets/strawberry-cat/memories/first_day.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/stage_familiar.png" Link="Assets/strawberry-cat/memories/stage_familiar.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/stage_close.png" Link="Assets/strawberry-cat/memories/stage_close.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/stage_in_sync.png" Link="Assets/strawberry-cat/memories/stage_in_sync.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/together_7_days.png" Link="Assets/strawberry-cat/memories/together_7_days.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/together_30_days.png" Link="Assets/strawberry-cat/memories/together_30_days.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/together_60_days.png" Link="Assets/strawberry-cat/memories/together_60_days.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_work_completed.png" Link="Assets/strawberry-cat/memories/first_work_completed.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_break_completed.png" Link="Assets/strawberry-cat/memories/first_break_completed.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_firefly_visit.png" Link="Assets/strawberry-cat/memories/first_firefly_visit.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_gentle_wake.png" Link="Assets/strawberry-cat/memories/first_gentle_wake.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../assets/strawberry-cat/memories/first_return.png" Link="Assets/strawberry-cat/memories/first_return.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

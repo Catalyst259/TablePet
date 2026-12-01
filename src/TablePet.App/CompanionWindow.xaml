@@ -37,7 +37,8 @@
       <Setter Property="Margin" Value="2,0"/>
     </Style>
   </Window.Resources>
-  <DockPanel>
+  <Grid Background="#FFF9F7">
+  <DockPanel x:Name="MainContent">
     <StackPanel DockPanel.Dock="Top" Margin="24,24,24,18">
       <TextBlock Text="我们的日常" FontSize="26" FontWeight="SemiBold"/>
     </StackPanel>
@@ -48,7 +49,7 @@
         <Button Grid.Column="1" Content="关闭" MinWidth="80" Click="Close_Click" Margin="0"/>
       </Grid>
     </Border>
-  <ScrollViewer x:Name="ContentScroll" VerticalScrollBarVisibility="Auto" ScrollChanged="Content_Scrolled">
+  <ScrollViewer x:Name="ContentScroll" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,0,24,20">
       <Border x:Name="StatusBanner" Background="#FFF0DA" CornerRadius="10" Padding="14" Margin="0,0,0,16" Visibility="Collapsed">
         <StackPanel>
@@ -93,15 +94,35 @@
       <TextBlock x:Name="DisabledNotice" Text="成长记录已暂停，原有回忆仍在这里。" Foreground="#705D68" Margin="0,12,0,0" Visibility="Collapsed"/>
       <Grid Margin="0,24,0,12">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBlock Text="我们的回忆" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock Text="回忆档案馆" FontSize="18" FontWeight="SemiBold"/>
         <TextBlock x:Name="MemoryCount" Grid.Column="1" Foreground="#705D68" FontSize="12" VerticalAlignment="Center"/>
       </Grid>
-      <Border x:Name="EmptyCard" Background="White" CornerRadius="12" BorderBrush="#EADDE2" BorderThickness="1" Padding="20,24">
-        <TextBlock x:Name="EmptyNotice" Text="和小猫打个招呼，日常会慢慢记在这里。" Foreground="#705D68" TextAlignment="Center"/>
-      </Border>
-      <StackPanel x:Name="MemoryItems"/>
+      <TextBlock x:Name="EmptyNotice" Text="和小猫打个招呼，日常会慢慢记在这里。" Foreground="#705D68" FontSize="12" Margin="0,0,0,12"/>
+      <UniformGrid x:Name="MemoryItems" Columns="3" Margin="-5,0,-5,0"/>
       <TextBlock x:Name="MigrationNotice" Text="相伴记录从本次更新后开始，之前的日常不会被推算。" Foreground="#705D68" FontSize="12" Margin="0,12,0,0" Visibility="Collapsed"/>
     </StackPanel>
   </ScrollViewer>
   </DockPanel>
+  <Grid x:Name="MemoryOverlay" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+    <Button Background="#66352B35" BorderThickness="0" Margin="0" Padding="0" Focusable="False"
+            IsTabStop="False" Click="MemoryDismiss_Click" AutomationProperties.Name="关闭回忆详情">
+      <Button.Template><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}"/></ControlTemplate></Button.Template>
+    </Button>
+    <Border Background="#FFF9F7" CornerRadius="18" BorderBrush="#EADDE2" BorderThickness="1"
+            Margin="24" Padding="20" VerticalAlignment="Center" MaxWidth="440">
+      <DockPanel>
+        <Button x:Name="MemoryClose" DockPanel.Dock="Bottom" Content="返回档案馆" Margin="0,16,0,0"
+                HorizontalAlignment="Center" Click="MemoryDismiss_Click"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300">
+          <StackPanel>
+            <Image x:Name="MemoryDetailImage" Height="144" Stretch="Uniform" Margin="0,12" Focusable="False"/>
+            <TextBlock x:Name="MemoryDetailTitle" FontSize="22" FontWeight="SemiBold" TextAlignment="Center"/>
+            <TextBlock x:Name="MemoryDetailDescription" TextAlignment="Center" Foreground="#705D68" FontSize="14" LineHeight="24" Margin="0,12,0,0"/>
+            <TextBlock x:Name="MemoryDetailDate" Foreground="#705D68" FontSize="12" Margin="0,14,0,0" TextAlignment="Center"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+  </Grid>
 </Window>

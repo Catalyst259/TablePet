@@ -78,28 +78,7 @@ function Invoke-Unpacker([string]$Mode, [string]$LogName) {
     return $exitCode
 }
 
-$runtimeNames = @(
-    'Assets/strawberry-cat/fallback.png',
-    'Assets/strawberry-cat/manifest.json',
-    'Assets/strawberry-cat/tray.ico',
-    'Assets/strawberry-cat/skeletal/pack.json',
-    'Assets/strawberry-cat/skeletal/firefly/firefly.json',
-    'Assets/strawberry-cat/skeletal/firefly/textures.bin.z',
-    'Assets/strawberry-cat/skeletal/legacy/legacy.bin',
-    'Assets/strawberry-cat/skeletal/legacy/legacy.json',
-    'Assets/strawberry-cat/skeletal/legacy/verification.json',
-    'Assets/strawberry-cat/skeletal/work/work.bin',
-    'Assets/strawberry-cat/skeletal/work/work.json'
-)
-$catalog = Get-Content -LiteralPath (Join-Path $workspaceRoot 'src/TablePet.Core/Companionship/companion-content.zh-CN.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$memoryIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($memory in $catalog.memories) {
-    if ($memory.id -cnotmatch '^[a-z0-9_]+$' -or !$memoryIds.Add([string]$memory.id)) { throw 'Invalid or duplicate memory illustration ID.' }
-    $runtimeNames += "Assets/strawberry-cat/memories/$($memory.id).png"
-}
-if (!$memoryIds.Count) { throw 'Memory illustration catalog is empty.' }
-$expectedPayloadNames = @('TablePet.exe', 'TablePet.pdb', 'TablePet.Core.pdb', 'README.md', 'Start-Preview.cmd', 'Start-Preview.ps1') + $runtimeNames
-$expectedPayloadNames += @(Get-ChildItem -LiteralPath (Join-Path $workspaceRoot 'docs') -Filter '*.md' -File | ForEach-Object { 'docs/' + $_.Name })
+. (Join-Path $PSScriptRoot 'package-layout.ps1')
 $expectedPayloadSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
 foreach ($name in $expectedPayloadNames) { if (!$expectedPayloadSet.Add($name)) { throw "Duplicate expected package path: $name" } }
 $errors = New-Object 'System.Collections.Generic.List[string]'

@@ -8935,7 +8935,7 @@
       "clip": "meow",
       "selection": "always meow when available"
     },
-    "idleSelection": "Weighted idle actions: blink 2, yawn 1, rise/hold/settle 1, firefly 1. The behavior controller owns compound rise playback.",
+    "idleSelection": "Weighted idle actions: blink 9, yawn 3, rise/hold/settle 3, firefly 1. The behavior controller owns compound rise playback.",
     "clipStatistics": {
       "idle": {
         "durationMs": 1000,
@@ -9026,15 +9026,15 @@
   "idleActions": [
     {
       "clip": "blink",
-      "weight": 2
+      "weight": 9
     },
     {
       "clip": "yawn",
-      "weight": 1
+      "weight": 3
     },
     {
       "clip": "rise",
-      "weight": 1
+      "weight": 3
     },
     {
       "clip": "firefly",

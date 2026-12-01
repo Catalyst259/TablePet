@@ -670,13 +670,13 @@
     },
     {
       "id": "first_work_completed",
-      "unlockCondition": "自然完成一轮工作，满足 10 分钟有效工作条件",
+      "unlockCondition": "首次任务到点后点击“结束工作”，无有效工作时长门槛",
       "title": "一起忙一会儿",
       "description": "第一段被记下的工作计时，和小猫一起走过。"
     },
     {
       "id": "first_break_completed",
-      "unlockCondition": "接在符合条件的工作之后，休息自然结束且满足 1 分钟有效休息",
+      "unlockCondition": "首次点击 Working 牌并成功进入休息，无工作或休息时长门槛",
       "title": "一起歇一会儿",
       "description": "这一轮的休息，也留在了我们的日常里。"
     },

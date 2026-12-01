@@ -26,7 +26,8 @@ public sealed class CompanionWindowTests
             Assert.Equal("初见", Find<TextBlock>(window, "StageName").Text);
             Assert.Equal("已相伴 0 天", Find<TextBlock>(window, "DayCount").Text);
             Assert.Equal(Visibility.Visible, Find<TextBlock>(window, "EmptyNotice").Visibility);
-            Assert.Empty(Find<StackPanel>(window, "MemoryItems").Children);
+            Assert.Equal(12, Find<UniformGrid>(window, "MemoryItems").Children.Count);
+            Assert.Empty(Find<UniformGrid>(window, "MemoryItems").Children.OfType<Button>());
             Assert.Empty(Find<TextBlock>(window, "RecordingDate").Text);
             Assert.Equal(Visibility.Collapsed, Find<Border>(window, "StatusBanner").Visibility);
             Assert.False(window.Topmost);
@@ -36,18 +37,19 @@ public sealed class CompanionWindowTests
     });
 
     [Fact]
-    public void MemoriesShowOnlyUnlockedEntriesInRecordedOrder() => Sta.Run(() =>
+    public void ArchiveKeepsFixedSlotsAndRevealsOnlyUnlockedTitles() => Sta.Run(() =>
     {
         var state = SeedState(3, "first_day", "first_firefly_visit");
         using var fixture = new PanelFixture(state);
         var window = fixture.CreateWindow();
         try
         {
-            var rows = Find<StackPanel>(window, "MemoryItems").Children.OfType<Border>().ToArray();
+            var rows = Find<UniformGrid>(window, "MemoryItems").Children.OfType<Button>().ToArray();
             Assert.Equal(2, rows.Length);
-            Assert.Contains("桌边微光", TextWithin(rows[0]));
-            Assert.Contains("第一个相伴日", TextWithin(rows[1]));
-            var memories = TextWithin(Find<StackPanel>(window, "MemoryItems"));
+            Assert.Contains("第一个相伴日", TextWithin(rows[0]));
+            Assert.Contains("桌边微光", TextWithin(rows[1]));
+            Assert.Equal(12, Find<UniformGrid>(window, "MemoryItems").Children.Count);
+            var memories = TextWithin(Find<UniformGrid>(window, "MemoryItems"));
             Assert.DoesNotContain("一起忙一会儿", memories);
             Assert.DoesNotContain("六十个桌边日常", memories);
             Assert.DoesNotContain("未解锁", memories);
@@ -67,26 +69,25 @@ public sealed class CompanionWindowTests
         var window = fixture.CreateWindow();
         try
         {
-            var list = Find<StackPanel>(window, "MemoryItems");
+            var list = Find<UniformGrid>(window, "MemoryItems");
             list.Measure(new Size(cardWidth, double.PositiveInfinity));
             list.Arrange(new Rect(0, 0, cardWidth, list.DesiredSize.Height));
             list.UpdateLayout();
             Assert.Equal(CompanionContent.Default.Memories.Count, list.Children.Count);
-            foreach (var card in list.Children.OfType<Border>())
+            Assert.Equal(3, list.Columns);
+            foreach (var card in list.Children.OfType<Button>())
             {
-                var row = Assert.IsType<Grid>(card.Child);
-                var image = Assert.Single(row.Children.OfType<Image>());
-                var copy = Assert.Single(row.Children.OfType<StackPanel>());
-                var imageBounds = image.TransformToAncestor(card).TransformBounds(new Rect(image.RenderSize));
-                var copyBounds = copy.TransformToAncestor(card).TransformBounds(new Rect(copy.RenderSize));
+                card.ApplyTemplate();
+                list.UpdateLayout();
+                var body = Assert.IsType<StackPanel>(card.Content);
+                var image = Assert.Single(body.Children.OfType<Image>());
                 Assert.NotNull(image.Source);
-                Assert.Equal(80, image.ActualWidth);
-                Assert.True(imageBounds.Right <= copyBounds.Left);
-                Assert.True(copyBounds.Right < card.ActualWidth);
-                Assert.True(copy.ActualWidth >= 180);
-                Assert.All(copy.Children.OfType<TextBlock>(), text => Assert.True(text.ActualWidth <= copy.ActualWidth));
+                Assert.Equal(88, image.Height);
+                Assert.True(card.ActualWidth <= cardWidth / 3d);
+                Assert.All(body.Children.OfType<TextBlock>(), text => Assert.True(text.ActualWidth <= card.ActualWidth));
                 Assert.NotEmpty(AutomationProperties.GetName(card));
                 Assert.Null(UIElementAutomationPeer.CreatePeerForElement(image));
+                Assert.Equal(new Thickness(0), card.BorderThickness);
             }
             Assert.All(fixture.Session.State.Memories, memory => Assert.False(memory.IsRead));
 
@@ -101,6 +102,72 @@ public sealed class CompanionWindowTests
                 using var output = File.Create(Path.Combine(folder, $"memories-{cardWidth}dip-{dpi}dpi.png"));
                 encoder.Save(output);
             }
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(420, 480)]
+    [InlineData(520, 720)]
+    [InlineData(520, 1100)]
+    public void ArchiveAndOverlayFitWindowSizes(int width, int height) => Sta.Run(() =>
+    {
+        using var fixture = new PanelFixture(SeedState(3, "first_day", "stage_familiar", "first_gentle_wake"));
+        var window = fixture.CreateWindow();
+        try
+        {
+            window.Width = width; window.Height = height;
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height)); root.UpdateLayout();
+            var scroll = Find<ScrollViewer>(window, "ContentScroll");
+            scroll.ScrollToBottom(); root.UpdateLayout();
+            Assert.Equal(0, scroll.ScrollableWidth);
+            RenderPreview(root, $"archive-{width}x{height}");
+            var card = Find<UniformGrid>(window, "MemoryItems").Children.OfType<Button>()
+                .Single(b => (string)b.Tag == "first_gentle_wake");
+            card.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); root.UpdateLayout();
+            var close = Find<Button>(window, "MemoryClose");
+            var bounds = close.TransformToAncestor(root).TransformBounds(new Rect(close.RenderSize));
+            Assert.True(bounds.Bottom <= height && bounds.Top >= 0);
+            RenderPreview(root, $"detail-{width}x{height}");
+        }
+        finally { window.Close(); }
+    });
+
+    private static void RenderPreview(FrameworkElement element, string name)
+    {
+        if (Environment.GetEnvironmentVariable("TABLEPET_MEMORY_RENDER_DIR") is not { Length: > 0 } folder) return;
+        Directory.CreateDirectory(folder);
+        var bitmap = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(folder, name + ".png")); encoder.Save(output);
+    }
+
+    [Fact]
+    public void OpeningMemoryShowsFullDetailsAndMarksOnlyThatMemoryRead() => Sta.Run(() =>
+    {
+        using var fixture = new PanelFixture(SeedState(3, "first_day", "first_gentle_wake"));
+        var window = fixture.CreateWindow();
+        try
+        {
+            var grid = Find<UniformGrid>(window, "MemoryItems");
+            var card = grid.Children.OfType<Button>().Single(b => (string)b.Tag == "first_gentle_wake");
+            var slot = grid.Children.IndexOf(card);
+            card.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(Visibility.Visible, Find<Grid>(window, "MemoryOverlay").Visibility);
+            Assert.False(Find<DockPanel>(window, "MainContent").IsEnabled);
+            Assert.Equal("睡醒见面", Find<TextBlock>(window, "MemoryDetailTitle").Text);
+            Assert.Equal(CompanionContent.Default.FindMemory("first_gentle_wake")!.Description,
+                Find<TextBlock>(window, "MemoryDetailDescription").Text);
+            Assert.Equal("2026-11-10", Find<TextBlock>(window, "MemoryDetailDate").Text);
+            Assert.NotNull(Find<Image>(window, "MemoryDetailImage").Source);
+            Assert.True(fixture.Session.State.Memories.Single(m => m.Id == "first_gentle_wake").IsRead);
+            Assert.False(fixture.Session.State.Memories.Single(m => m.Id == "first_day").IsRead);
+            Assert.Equal("first_gentle_wake", ((Button)grid.Children[slot]).Tag);
+            Find<Button>(window, "MemoryClose").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(Visibility.Collapsed, Find<Grid>(window, "MemoryOverlay").Visibility);
+            Assert.True(Find<DockPanel>(window, "MainContent").IsEnabled);
         }
         finally { window.Close(); }
     });
@@ -137,7 +204,7 @@ public sealed class CompanionWindowTests
             Assert.Equal(Visibility.Collapsed, Find<ProgressBar>(window, "StageProgress").Visibility);
             Assert.Empty(Find<TextBlock>(window, "NextRequirement").Text);
             Assert.Equal("日常还在继续。", Find<TextBlock>(window, "ProgressDescription").Text);
-            Assert.Contains("不用多说", TextWithin(Find<StackPanel>(window, "MemoryItems")));
+            Assert.Contains("不用多说", TextWithin(Find<UniformGrid>(window, "MemoryItems")));
             Assert.Equal("已相伴 21 天", Find<TextBlock>(window, "DayCount").Text);
         }
         finally { window.Close(); }
@@ -155,7 +222,7 @@ public sealed class CompanionWindowTests
             fixture.Settings.Update(fixture.Settings.Current with { CompanionshipEnabled = false }, saveImmediately: true);
             Assert.Equal(Visibility.Visible, Find<TextBlock>(window, "DisabledNotice").Visibility);
             Assert.Equal("熟悉", Find<TextBlock>(window, "StageName").Text);
-            Assert.Equal(2, Find<StackPanel>(window, "MemoryItems").Children.Count);
+            Assert.Equal(2, Find<UniformGrid>(window, "MemoryItems").Children.OfType<Button>().Count());
             Assert.Equal(points, fixture.Session.State.TotalPoints);
             fixture.Session.Store.WaitForPendingWritesAsync().GetAwaiter().GetResult();
             var reloaded = new CompanionStateService(fixture.StatePath).Load();
@@ -166,7 +233,7 @@ public sealed class CompanionWindowTests
             fixture.Settings.Update(fixture.Settings.Current with { CompanionshipEnabled = true }, saveImmediately: true);
             Assert.Equal(Visibility.Collapsed, Find<TextBlock>(window, "DisabledNotice").Visibility);
             Assert.Equal("熟悉", Find<TextBlock>(window, "StageName").Text);
-            Assert.Equal(2, Find<StackPanel>(window, "MemoryItems").Children.Count);
+            Assert.Equal(2, Find<UniformGrid>(window, "MemoryItems").Children.OfType<Button>().Count());
         }
         finally { window.Close(); }
     });

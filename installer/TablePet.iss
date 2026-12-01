@@ -1,7 +1,7 @@
-﻿; Independent per-user installation of the skeletal edition. This AppId must
+; Independent per-user installation of the skeletal edition. This AppId must
 ; remain stable for same-version reinstalls and future skeletal upgrades.
 #ifndef AppVersion
-  #define AppVersion "0.7.2"
+  #define AppVersion "0.7.3"
 #endif
 #ifndef PublishDir
   #define PublishDir SourcePath + "..\dist\TablePet-" + AppVersion + "-win-x64"
@@ -54,9 +54,54 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Type: filesandordirs; Name: "{app}\Assets\strawberry-cat\skeletal"
 Type: files; Name: "{app}\TablePet.Skeletal.exe"
 Type: files; Name: "{app}\TablePet.Skeletal.pdb"
+Type: files; Name: "{app}\TablePet.pdb"
+Type: files; Name: "{app}\TablePet.Core.pdb"
+Type: files; Name: "{app}\Start-Preview.cmd"
+Type: files; Name: "{app}\Start-Preview.ps1"
+
+; Previously bundled developer and historical release documents.
+Type: files; Name: "{app}\docs\ANIMATION-AUDIT.md"
+Type: files; Name: "{app}\docs\COMPANIONSHIP-CONTENT.md"
+Type: files; Name: "{app}\docs\COMPANIONSHIP-DESIGN.md"
+Type: files; Name: "{app}\docs\COMPANIONSHIP-VALIDATION.md"
+Type: files; Name: "{app}\docs\DEVELOPMENT.md"
+Type: files; Name: "{app}\docs\FIREFLY-RIG.md"
+Type: files; Name: "{app}\docs\LEGACY-SKELETON.md"
+Type: files; Name: "{app}\docs\MEMORY-ILLUSTRATIONS.md"
+Type: files; Name: "{app}\docs\RELEASE-0.6.0.md"
+Type: files; Name: "{app}\docs\RELEASE-0.7.0.md"
+Type: files; Name: "{app}\docs\RELEASE-0.7.1.md"
+Type: files; Name: "{app}\docs\RELEASE-0.7.2.md"
+Type: files; Name: "{app}\docs\VALIDATION.md"
+Type: files; Name: "{app}\docs\WORK-TASKS-PRD.md"
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\TablePet.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\docs\INSTALLATION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "{#PublishDir}\docs\SETTINGS.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\fallback.png"; DestDir: "{app}\Assets\strawberry-cat"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\manifest.json"; DestDir: "{app}\Assets\strawberry-cat"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\tray.ico"; DestDir: "{app}\Assets\strawberry-cat"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\pack.json"; DestDir: "{app}\Assets\strawberry-cat\skeletal"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\firefly\firefly.json"; DestDir: "{app}\Assets\strawberry-cat\skeletal\firefly"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\firefly\textures.bin.z"; DestDir: "{app}\Assets\strawberry-cat\skeletal\firefly"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\legacy\legacy.bin"; DestDir: "{app}\Assets\strawberry-cat\skeletal\legacy"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\legacy\legacy.json"; DestDir: "{app}\Assets\strawberry-cat\skeletal\legacy"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\work\work.bin"; DestDir: "{app}\Assets\strawberry-cat\skeletal\work"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\skeletal\work\work.json"; DestDir: "{app}\Assets\strawberry-cat\skeletal\work"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_day.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\stage_familiar.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\stage_close.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\stage_in_sync.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\together_7_days.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\together_30_days.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\together_60_days.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_work_completed.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_break_completed.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_firefly_visit.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_gentle_wake.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
+Source: "{#PublishDir}\Assets\strawberry-cat\memories\first_return.png"; DestDir: "{app}\Assets\strawberry-cat\memories"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\TablePet"; Filename: "{app}\TablePet.exe"; WorkingDir: "{app}"

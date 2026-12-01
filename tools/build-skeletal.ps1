@@ -29,14 +29,15 @@ if ($Test) {
 }
 if ($Publish) {
     # Keep the .NET runtime self-contained. WPF cannot be safely trimmed.
-    & $DotnetPath publish src/TablePet.App/TablePet.App.csproj -c Release -r win-x64 --self-contained true -o $output -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+    & $DotnetPath publish src/TablePet.App/TablePet.App.csproj -c Release -r win-x64 --self-contained true -o $output -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:CopyOutputSymbolsToPublishDirectory=false -p:DebugType=None -p:DebugSymbols=false
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
-    Copy-Item -LiteralPath README.md -Destination $output -Force
+    . (Join-Path $PSScriptRoot 'package-layout.ps1')
+    Copy-Item -LiteralPath installer/PACKAGE-README.md -Destination (Join-Path $output 'README.md')
     $docsOutput = Join-Path $output 'docs'
     New-Item -ItemType Directory -Path $docsOutput -Force | Out-Null
-    Get-ChildItem -LiteralPath docs -Filter '*.md' -File | Copy-Item -Destination $docsOutput -Force
-    Copy-Item -LiteralPath tools/launch-preview.cmd -Destination (Join-Path $output 'Start-Preview.cmd') -Force
-    Copy-Item -LiteralPath tools/launch-preview.ps1 -Destination (Join-Path $output 'Start-Preview.ps1') -Force
+    foreach ($name in $packageDocumentNames) {
+        Copy-Item -LiteralPath (Join-Path 'docs' $name) -Destination $docsOutput
+    }
     $check = Start-Process -FilePath (Join-Path $output 'TablePet.exe') -ArgumentList '--check-assets' -WindowStyle Hidden -Wait -PassThru
     if ($check.ExitCode -ne 0) { throw "Published asset check failed: $($check.ExitCode)" }
     Compress-Archive -Path (Join-Path $output '*') -DestinationPath $zip

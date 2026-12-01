@@ -188,7 +188,7 @@ public sealed class CompanionshipTests
     }
 
     [Fact]
-    public void PausedWorkStillCountsCompanionshipButCannotEarnWorkMemory()
+    public void CompletedWorkDoesNotRequireQualifiedPresence()
     {
         var (time, engine) = Create();
         engine.Activate();
@@ -198,7 +198,7 @@ public sealed class CompanionshipTests
         Assert.Equal(6, engine.State.TotalPoints);
         Assert.Equal(0, engine.CurrentWorkQualifiedMs);
         engine.WorkEnded(1, true);
-        Assert.DoesNotContain(engine.State.Memories, memory => memory.Id == "first_work_completed");
+        Assert.Single(engine.State.Memories, memory => memory.Id == "first_work_completed");
     }
 
     [Fact]
@@ -209,12 +209,12 @@ public sealed class CompanionshipTests
         Run(time, engine, 2_000); // Work-entry animation.
         engine.WorkStarted(1);
         Run(time, engine, 1_500_000);
-        engine.WorkEnded(1, true);
         Run(time, engine, 3_000); // Work-exit and rest-entry animations.
         engine.BreakStarted(1);
         Run(time, engine, 300_000);
         Assert.False(engine.HasActiveWindow);
         engine.BreakEnded(1, true);
+        engine.WorkEnded(1, true);
         Assert.Contains(engine.State.Memories, memory => memory.Id == "first_work_completed");
         Assert.Contains(engine.State.Memories, memory => memory.Id == "first_break_completed");
         Assert.Equal(6, engine.State.TotalPoints);
@@ -251,7 +251,7 @@ public sealed class CompanionshipTests
     }
 
     [Fact]
-    public void MillisecondWorkLoopsHaveNoRewardOrMemoryShortcut()
+    public void ShortCompletedWorkUnlocksOnlyOneMemoryWithoutExtraPoints()
     {
         var (time, engine) = Create();
         engine.Activate();
@@ -261,7 +261,41 @@ public sealed class CompanionshipTests
             engine.BreakStarted(i); time.Step(1); engine.BreakEnded(i, true);
         }
         Assert.Equal(0, engine.State.TotalPoints);
+        Assert.Equal("first_work_completed", Assert.Single(engine.State.Memories).Id);
+    }
+
+    [Fact]
+    public void FirstManualBreakUnlocksImmediatelyOnceAndSurvivesReload()
+    {
+        var (time, engine) = Create();
+        engine.WorkStarted(1);
+        engine.BreakStarted(1);
+        var memory = Assert.Single(engine.State.Memories);
+        Assert.Equal("first_break_completed", memory.Id);
+        Assert.Equal(0, engine.CurrentWorkQualifiedMs);
+        Assert.Equal(0, engine.CurrentBreakQualifiedMs);
+        engine.BreakEnded(1, false);
+        engine.BreakStarted(1);
+        Assert.Same(memory, Assert.Single(engine.State.Memories));
+        var restored = new CompanionshipEngine(engine.State, time, time);
+        restored.WorkStarted(2);
+        restored.BreakStarted(2);
+        Assert.Same(memory, Assert.Single(restored.State.Memories));
+    }
+
+    [Fact]
+    public void DisabledRecordingDoesNotUnlockBreakRetroactively()
+    {
+        var (_, engine) = Create();
+        engine.SetEnabled(false);
+        engine.WorkStarted(1);
+        engine.BreakStarted(1);
+        engine.SetEnabled(true);
+        engine.BreakEnded(1, true);
         Assert.Empty(engine.State.Memories);
+        engine.WorkStarted(2);
+        engine.BreakStarted(2);
+        Assert.Single(engine.State.Memories);
     }
 
     [Fact]
@@ -381,8 +415,8 @@ public sealed class CompanionshipTests
             engine.Activate(); Run(time, engine, 60_000);
             if (day < 59) { time.ShiftWall(TimeSpan.FromDays(1)); engine.Advance(); }
         }
-        engine.WorkStarted(1); Run(time, engine, 600_000); engine.WorkEnded(1, true);
-        engine.BreakStarted(1); Run(time, engine, 60_000); engine.BreakEnded(1, true);
+        engine.WorkStarted(1); Run(time, engine, 600_000);
+        engine.BreakStarted(1); engine.BreakEnded(1, true); engine.WorkEnded(1, true);
         engine.FireflyStarted(1); Run(time, engine, 5_000); engine.FireflyCompleted(1);
         engine.GentleWakeCommitted(); engine.GentleWakeCommitted();
         time.ShiftWall(TimeSpan.FromDays(7)); engine.Advance(); engine.Activate(); Run(time, engine, 60_000);

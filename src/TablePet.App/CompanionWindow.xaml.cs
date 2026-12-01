@@ -6,7 +6,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
+using Rectangle = System.Windows.Shapes.Rectangle;
 using TablePet.App.Services;
 using TablePet.Core;
 
@@ -17,9 +17,9 @@ public partial class CompanionWindow : Window
     private readonly CompanionSession _session;
     private readonly SettingsService _settings;
     private readonly Dictionary<string, FrameworkElement> _memoryRows = new(StringComparer.Ordinal);
-    private string _memorySignature = "";
+    private string? _memorySignature;
+    private string? _selectedMemoryId;
     private bool _closed;
-    private bool _markQueued;
 
     internal static string StageLabel(string stage) => stage switch
     { "familiar" => "熟悉", "close" => "亲近", "in_sync" => "默契", _ => "初见" };
@@ -39,7 +39,6 @@ public partial class CompanionWindow : Window
             Width = Math.Min(Width, workArea.Width); Height = Math.Min(Height, workArea.Height);
             Left = Math.Clamp(Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - Width));
             Top = Math.Clamp(Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - Height));
-            QueueMarkVisible();
         };
         Closed += (_, _) =>
         {
@@ -94,65 +93,88 @@ public partial class CompanionWindow : Window
         DisabledNotice.Visibility = !_settings.Current.CompanionshipEnabled ? Visibility.Visible : Visibility.Collapsed;
         RecordingDate.Text = state.RecordingStartedLocalDate is { } date ? $"记录开始于 {date}" : "";
         EmptyNotice.Visibility = state.Memories.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyCard.Visibility = EmptyNotice.Visibility;
         EmptyNotice.Text = unavailable ? "相伴记录暂时读不到，你可以重试读取。" : "和小猫打个招呼，日常会慢慢记在这里。";
-        MemoryCount.Text = $"{state.Memories.Count} 段回忆";
-        MemoryCount.Visibility = unavailable || state.Memories.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        MemoryCount.Text = $"{state.Memories.Count} / {CompanionContent.Default.Memories.Count}";
+        MemoryCount.Visibility = unavailable ? Visibility.Collapsed : Visibility.Visible;
         RefreshStatus();
 
         var signature = string.Join("|", state.Memories.OrderByDescending(m => m.Sequence).Select(m => $"{m.Id}:{m.IsRead}"));
         if (signature == _memorySignature) return;
         _memorySignature = signature;
         MemoryItems.Children.Clear(); _memoryRows.Clear();
-        foreach (var memory in state.Memories.OrderByDescending(m => m.Sequence))
+        foreach (var definition in CompanionContent.Default.Memories)
         {
-            var definition = CompanionContent.Default.FindMemory(memory.Id);
-            if (definition is null) continue;
-            var card = new Border
+            var memory = state.Memories.FirstOrDefault(m => m.Id == definition.Id);
+            if (memory is null)
             {
-                Background = Brush(memory.IsRead ? "#FFFFFF" : "#F8ECEF"),
-                BorderBrush = Brush("#EADDE2"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 12)
+                var slot = new Grid { Height = 142, Margin = new Thickness(5, 0, 5, 10) };
+                slot.Children.Add(new Rectangle
+                {
+                    RadiusX = 12, RadiusY = 12, Stroke = Brush("#CDB8C2"), StrokeThickness = 1,
+                    StrokeDashArray = new DoubleCollection { 4, 4 }, Margin = new Thickness(1)
+                });
+                AutomationProperties.SetName(slot, "尚未留下的回忆");
+                MemoryItems.Children.Add(slot);
+                continue;
+            }
+            var card = new Button
+            {
+                Height = 142, Margin = new Thickness(5, 0, 5, 10), Padding = new Thickness(5, 8, 5, 6),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Tag = memory.Id, Cursor = Cursors.Hand
             };
             var body = new StackPanel();
+            var picture = new DecorativeMemoryImage
+            {
+                Source = CompanionMemoryIllustrations.Default.Find(memory.Id), Height = 88,
+                Stretch = Stretch.Uniform, IsHitTestVisible = false, Focusable = false
+            };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            body.Children.Add(picture);
             body.Children.Add(new TextBlock
             {
-                Text = definition.Title + (memory.IsRead ? "" : "  · 新"), FontSize = 16,
-                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap
+                Text = definition.Title, FontSize = 12, FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
             });
-            body.Children.Add(new TextBlock
-            {
-                Text = definition.Description, TextWrapping = TextWrapping.Wrap, FontSize = 14,
-                Foreground = Brush("#705D68"), LineHeight = 22
-            });
-            body.Children.Add(new TextBlock
-            {
-                Text = memory.LocalDate, FontSize = 12, Foreground = Brush("#705D68"), Margin = new Thickness(0, 8, 0, 0)
-            });
-            var illustration = CompanionMemoryIllustrations.Default.Find(memory.Id);
-            if (illustration is not null)
-            {
-                var row = new Grid();
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var picture = new DecorativeMemoryImage
-                {
-                    Source = illustration, Width = 80, Height = 80, Stretch = Stretch.Uniform,
-                    VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 0),
-                    IsHitTestVisible = false, Focusable = false
-                };
-                RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
-                row.Children.Add(picture);
-                Grid.SetColumn(body, 1);
-                row.Children.Add(body);
-                card.Child = row;
-            }
-            else card.Child = body;
-            AutomationProperties.SetName(card, $"{memory.LocalDate}，{definition.Title}，{definition.Description}");
+            card.Content = body;
+            AutomationProperties.SetName(card, definition.Title + (memory.IsRead ? "" : "，新回忆"));
+            AutomationProperties.SetHelpText(card, "打开回忆详情");
+            card.Click += (_, _) => OpenMemory(definition.Id);
             MemoryItems.Children.Add(card); _memoryRows[memory.Id] = card;
         }
-        QueueMarkVisible();
+        if (_selectedMemoryId is { } selected && !state.Memories.Any(m => m.Id == selected)) DismissMemory();
     }
+
+    private void OpenMemory(string id)
+    {
+        var memory = _session.State.Memories.FirstOrDefault(m => m.Id == id);
+        var definition = CompanionContent.Default.FindMemory(id);
+        if (memory is null || definition is null) return;
+        _selectedMemoryId = id;
+        MemoryDetailImage.Source = CompanionMemoryIllustrations.Default.Find(id);
+        MemoryDetailImage.Visibility = MemoryDetailImage.Source is null ? Visibility.Collapsed : Visibility.Visible;
+        RenderOptions.SetBitmapScalingMode(MemoryDetailImage, BitmapScalingMode.HighQuality);
+        MemoryDetailTitle.Text = definition.Title;
+        MemoryDetailDescription.Text = definition.Description;
+        MemoryDetailDate.Text = memory.LocalDate;
+        MemoryOverlay.Visibility = Visibility.Visible;
+        MainContent.IsEnabled = false;
+        _session.MarkMemoriesRead([id]);
+        MemoryClose.Focus();
+    }
+
+    private void DismissMemory()
+    {
+        var id = _selectedMemoryId;
+        _selectedMemoryId = null;
+        MemoryOverlay.Visibility = Visibility.Collapsed;
+        MainContent.IsEnabled = true;
+        if (id is not null && _memoryRows.TryGetValue(id, out var card)) card.Focus();
+    }
+
+    private void MemoryDismiss_Click(object sender, RoutedEventArgs e) => DismissMemory();
 
     private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
 
@@ -165,28 +187,6 @@ public partial class CompanionWindow : Window
         RetryButton.Content = store.CanWrite ? "重试保存" : "重试读取";
         RetryButton.Visibility = store.LastError is null ? Visibility.Collapsed : Visibility.Visible;
         RestartButton.Visibility = !store.CanWrite && !store.UnsupportedVersion ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Content_Scrolled(object sender, ScrollChangedEventArgs e) => QueueMarkVisible();
-
-    private void QueueMarkVisible()
-    {
-        if (_markQueued || _closed) return;
-        _markQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            _markQueued = false;
-            if (_closed || !IsVisible || WindowState == WindowState.Minimized) return;
-            var visible = new List<string>();
-            foreach (var memory in _session.State.Memories.Where(m => !m.IsRead))
-            {
-                if (!_memoryRows.TryGetValue(memory.Id, out var row) || row.ActualHeight <= 0) continue;
-                var bounds = row.TransformToAncestor(ContentScroll).TransformBounds(new Rect(row.RenderSize));
-                var intersection = Rect.Intersect(bounds, new Rect(0, 0, ContentScroll.ActualWidth, ContentScroll.ActualHeight));
-                if (!intersection.IsEmpty && intersection.Height >= Math.Min(48, row.ActualHeight)) visible.Add(memory.Id);
-            }
-            if (visible.Count > 0) _session.MarkMemoriesRead(visible);
-        }));
     }
 
     private async void Retry_Click(object sender, RoutedEventArgs e)
@@ -217,7 +217,7 @@ public partial class CompanionWindow : Window
         Refresh();
     }
 
-    private void Window_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { Close(); e.Handled = true; } }
+    private void Window_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { if (_selectedMemoryId is not null) DismissMemory(); else Close(); e.Handled = true; } }
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     private sealed class DecorativeMemoryImage : Image

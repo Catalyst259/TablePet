@@ -1,39 +1,18 @@
-param([string]$BuildLog)
+param([string]$BuildLog, [string]$PublishedPath, [string]$ZipPath)
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 [xml]$project = Get-Content -LiteralPath (Join-Path $workspaceRoot 'src/TablePet.App/TablePet.App.csproj') -Raw -Encoding UTF8
 $productVersion = [string]$project.Project.PropertyGroup.Version
 if ($productVersion -notmatch '^(\d+\.\d+\.\d+)-skeletal$') { throw 'Expected a skeletal x.y.z-skeletal application version.' }
 $version = $Matches[1]
-$published = Join-Path $workspaceRoot "dist/TablePet-$version-win-x64"
-$zipPath = $published + '.zip'
+$published = if ($PublishedPath) { [IO.Path]::GetFullPath($PublishedPath) } else { Join-Path $workspaceRoot "dist/TablePet-$version-win-x64" }
+if (!$ZipPath) { $ZipPath = $published + '.zip' }
 $expectedZipHash = ((Get-Content -LiteralPath ($zipPath + '.sha256') -Raw).Trim() -split '\s+')[0]
 $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($zipHash -ne $expectedZipHash) { throw 'ZIP checksum mismatch.' }
 
 # Explicit runtime coverage prevents drafts, prompts or legacy frame folders from shipping.
-$runtimeNames = @(
-    'Assets/strawberry-cat/fallback.png',
-    'Assets/strawberry-cat/manifest.json',
-    'Assets/strawberry-cat/tray.ico',
-    'Assets/strawberry-cat/skeletal/pack.json',
-    'Assets/strawberry-cat/skeletal/firefly/firefly.json',
-    'Assets/strawberry-cat/skeletal/firefly/textures.bin.z',
-    'Assets/strawberry-cat/skeletal/legacy/legacy.bin',
-    'Assets/strawberry-cat/skeletal/legacy/legacy.json',
-    'Assets/strawberry-cat/skeletal/legacy/verification.json',
-    'Assets/strawberry-cat/skeletal/work/work.bin',
-    'Assets/strawberry-cat/skeletal/work/work.json'
-)
-$catalog = Get-Content -LiteralPath (Join-Path $workspaceRoot 'src/TablePet.Core/Companionship/companion-content.zh-CN.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$memoryIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($memory in $catalog.memories) {
-    if ($memory.id -cnotmatch '^[a-z0-9_]+$' -or !$memoryIds.Add([string]$memory.id)) { throw 'Invalid or duplicate memory illustration ID.' }
-    $runtimeNames += "Assets/strawberry-cat/memories/$($memory.id).png"
-}
-if (!$memoryIds.Count) { throw 'Memory illustration catalog is empty.' }
-$expectedPayloadNames = @('TablePet.exe', 'TablePet.pdb', 'TablePet.Core.pdb', 'README.md', 'Start-Preview.cmd', 'Start-Preview.ps1') + $runtimeNames
-$expectedPayloadNames += @(Get-ChildItem -LiteralPath (Join-Path $workspaceRoot 'docs') -Filter '*.md' -File | ForEach-Object { 'docs/' + $_.Name })
+. (Join-Path $PSScriptRoot 'package-layout.ps1')
 $expectedPayload = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
 foreach ($name in $expectedPayloadNames) { if (!$expectedPayload.Add($name)) { throw "Duplicate expected package path: $name" } }
 

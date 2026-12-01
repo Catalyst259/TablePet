@@ -137,6 +137,30 @@ public sealed class CompanionSessionTests
         Assert.Equal(1, harness.Session.State.CompanionDays);
     });
 
+    [Theory]
+    [InlineData("complete", true)]
+    [InlineData("early", false)]
+    [InlineData("cancel", false)]
+    [InlineData("shutdown", false)]
+    [InlineData("disabled", false)]
+    public void ShortWorkMemoryRequiresDeadlineAndExplicitFinish(string action, bool expected) => Sta.Run(() =>
+    {
+        using var directory = new TestDirectory();
+        using var harness = new SessionHarness(directory.FilePath("companion.json"));
+        harness.StartWork(workMs: 60000);
+        harness.Behavior.EndScheduledWork();
+        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_work_completed");
+        if (action == "disabled") harness.Apply(harness.Settings with { CompanionshipEnabled = false });
+        if (action != "early") harness.Advance(60000);
+        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_work_completed");
+        if (action == "cancel") harness.Behavior.CancelScheduledWork();
+        else if (action == "shutdown") harness.Behavior.NotifyShutdown();
+        else harness.Behavior.EndScheduledWork();
+        Assert.Equal(expected, harness.Session.State.Memories.Any(m => m.Id == "first_work_completed"));
+        harness.Behavior.EndScheduledWork();
+        Assert.Equal(expected ? 1 : 0, harness.Session.State.Memories.Count(m => m.Id == "first_work_completed"));
+    });
+
     [Fact]
     public void WorkAndBreakFactsMapBackToTheSameQualifiedWorkRound() => Sta.Run(() =>
     {
@@ -172,9 +196,10 @@ public sealed class CompanionSessionTests
     });
 
     [Theory]
-    [InlineData(540000, 240000, false)]
-    [InlineData(900000, 600000, true)]
-    public void ManualRestStopsWorkQualificationAndCompletesOnResume(int duration, int worked, bool qualifies) => Sta.Run(() =>
+    [InlineData(540000, 0)]
+    [InlineData(540000, 240000)]
+    [InlineData(900000, 600000)]
+    public void ManualRestUnlocksOnEntryAndStopsWorkQualification(int duration, int worked) => Sta.Run(() =>
     {
         using var directory = new TestDirectory();
         using var harness = new SessionHarness(directory.FilePath("companion.json"));
@@ -183,17 +208,18 @@ public sealed class CompanionSessionTests
         var before = harness.Session.Engine.CurrentWorkQualifiedMs;
         harness.Behavior.ToggleResting();
         for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Resting; i++) harness.Finish();
+        Assert.Single(harness.Session.State.Memories, m => m.Id == "first_break_completed");
         harness.Advance(75000);
         Assert.Equal(before, harness.Session.Engine.CurrentWorkQualifiedMs);
-        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_break_completed");
+        Assert.Single(harness.Session.State.Memories, m => m.Id == "first_break_completed");
         harness.Behavior.ToggleResting();
-        Assert.Equal(qualifies, harness.Session.State.Memories.Any(m => m.Id == "first_break_completed"));
+        Assert.Single(harness.Session.State.Memories, m => m.Id == "first_break_completed");
         Assert.Equal("UserResumed", Assert.Single(harness.Facts, f => f.Kind == BehaviorFactKind.BreakEnded).Reason.ToString());
         for (var i = 0; i < 8 && harness.Behavior.WorkPhase != WorkPhase.Working; i++) harness.Finish();
         Assert.Equal(before, harness.Session.Engine.CurrentWorkQualifiedMs);
         harness.Advance(duration - worked);
         harness.Behavior.EndScheduledWork();
-        Assert.Equal(qualifies, harness.Session.State.Memories.Any(m => m.Id == "first_work_completed"));
+        Assert.Single(harness.Session.State.Memories, m => m.Id == "first_work_completed");
     });
 
     [Theory]
@@ -202,7 +228,7 @@ public sealed class CompanionSessionTests
     [InlineData("paused")]
     [InlineData("cancelled")]
     [InlineData("disabled")]
-    public void InterruptedOrUnqualifiedManualRestDoesNotUnlockMemory(string reason) => Sta.Run(() =>
+    public void InterruptingRestDoesNotRemoveAlreadyUnlockedMemory(string reason) => Sta.Run(() =>
     {
         using var directory = new TestDirectory();
         using var harness = new SessionHarness(directory.FilePath("companion.json"));
@@ -219,7 +245,7 @@ public sealed class CompanionSessionTests
         if (reason == "disabled") harness.Apply(harness.Settings with { CompanionshipEnabled = true });
         if (reason == "cancelled") harness.Behavior.CancelScheduledWork();
         else harness.Behavior.ToggleResting();
-        Assert.DoesNotContain(harness.Session.State.Memories, m => m.Id == "first_break_completed");
+        Assert.Single(harness.Session.State.Memories, m => m.Id == "first_break_completed");
     });
 
     [Fact]
