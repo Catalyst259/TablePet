@@ -65,6 +65,7 @@ public partial class App : System.Windows.Application
             DispatcherUnhandledException += (_, args) => ErrorLogger.Write("未处理的界面异常。", args.Exception);
             if (e.Args.Contains("--settings")) pet.OpenSettings();
             if (e.Args.Contains("--companion")) pet.OpenCompanion();
+            if (e.Args.Contains("--snack-jar")) pet.OpenSnackJar();
         }
         catch (Exception error)
         {

@@ -21,6 +21,7 @@ public partial class PetWindow : Window
     private TrayService? _tray;
     private SettingsWindow? _settingsWindow;
     private CompanionWindow? _companionWindow;
+    private SnackJarWindow? _snackJarWindow;
     private CompanionSession? _companion;
     private readonly bool _companionUpgrade;
     private readonly List<BehaviorFact> _initialFacts = [];
@@ -98,7 +99,7 @@ public partial class PetWindow : Window
             () => _settings.Update(_settings.Current with { Topmost = !_settings.Current.Topmost }),
             () => _settings.Update(_settings.Current with { ClickThrough = !_settings.Current.ClickThrough }),
             RestorePosition, Quit, () => SetMenuOpen(true), () => SetMenuOpen(false),
-            OpenWorkPanel, OpenCompanion),
+            OpenWorkPanel, OpenCompanion, OpenSnackJar),
             Path.Combine(AppContext.BaseDirectory, "Assets", "strawberry-cat", "tray.ico"));
         UpdateTray(); _timer.Start(); UpdateRenderingSubscription();
         _companion?.SynchronizeContext();
@@ -516,6 +517,20 @@ public partial class PetWindow : Window
         };
         _companionWindow.Show();
     }
+    public void OpenSnackJar()
+    {
+        if (_closing) return;
+        EndPointer(cancel: true); _interaction.Cancel();
+        if (_snackJarWindow is not null)
+        {
+            if (_snackJarWindow.WindowState == WindowState.Minimized) _snackJarWindow.WindowState = WindowState.Normal;
+            _snackJarWindow.Activate(); return;
+        }
+        _snackJarWindow = new SnackJarWindow(Path.Combine(Path.GetDirectoryName(_settings.SettingsPath)!, "snack-jar.json"),
+            _assets.Image(_assets.Clips["idle"].Frames[0].File));
+        _snackJarWindow.Closed += (_, _) => _snackJarWindow = null;
+        _snackJarWindow.Show();
+    }
     private void OpenMenu()
     {
         if (WorkPromptActive) return;
@@ -527,7 +542,7 @@ public partial class PetWindow : Window
             HorizontalOffset = -176, VerticalOffset = -176
         };
         var dial = new RadialMenuView(_assets.Image(_assets.Clips["idle"].Frames[0].File),
-            () => menu.IsOpen = false, OpenWorkPanel, OpenCompanion, OpenSettings, ToggleVisible, Quit);
+            () => menu.IsOpen = false, OpenWorkPanel, OpenCompanion, OpenSettings, OpenSnackJar, Quit);
         var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
         // Templates cannot store a live Visual as a factory value. Bind to the
         // menu instance so the presenter receives this menu's dial at runtime.
@@ -548,6 +563,7 @@ public partial class PetWindow : Window
         if (_closing) return;
         if (ContextMenu is { IsOpen: true }) ContextMenu.IsOpen = false;
         _companionWindow?.Close();
+        _snackJarWindow?.Close();
         if (_companion is not null)
         {
             _companion.PresentationChanged -= UpdateRenderingSubscription;

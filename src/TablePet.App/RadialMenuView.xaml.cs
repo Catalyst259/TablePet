@@ -12,7 +12,7 @@ public partial class RadialMenuView : UserControl
     private readonly List<Button> _buttons = [];
 
     public RadialMenuView(ImageSource preview, Action close, Action work, Action companion,
-        Action settings, Action hide, Action quit)
+        Action settings, Action snackJar, Action quit)
     {
         InitializeComponent();
         Preview.Source = preview;
@@ -21,7 +21,7 @@ public partial class RadialMenuView : UserControl
         AddSector("工作清单", "\uE8A5", 0, work);
         AddSector("我们的日常", "\uEB51", 1, companion);
         AddSector("设置", "\uE713", 2, settings);
-        AddSector("隐藏桌宠", "\uED1A", 3, hide);
+        AddSector("零食罐", "\uE7F4", 3, snackJar);
         AddSector("退出", "\uE7E8", 4, quit);
         _buttons.Add(CloseButton);
     }

@@ -21,7 +21,7 @@ public sealed class RadialMenuTests
         var preview = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "strawberry-cat", "fallback.png")));
         var dial = new RadialMenuView(preview, () => calls.Add("close"),
             () => calls.Add("work"), () => calls.Add("companion"), () => calls.Add("settings"),
-            () => calls.Add("hide"), () => calls.Add("quit"));
+            () => calls.Add("snackJar"), () => calls.Add("quit"));
         var host = new Window { Content = dial, ShowActivated = false, ShowInTaskbar = false,
             WindowStyle = WindowStyle.None, SizeToContent = SizeToContent.WidthAndHeight };
         host.Show();
@@ -41,8 +41,8 @@ public sealed class RadialMenuTests
                 encoder.Save(output);
             }
             var buttons = ((Canvas)dial.FindName("Sectors")).Children.OfType<Button>().ToArray();
-            string[] labels = ["工作清单", "我们的日常", "设置", "隐藏桌宠", "退出"];
-            string[] actions = ["work", "companion", "settings", "hide", "quit"];
+            string[] labels = ["工作清单", "我们的日常", "设置", "零食罐", "退出"];
+            string[] actions = ["work", "companion", "settings", "snackJar", "quit"];
             Assert.Equal(labels, buttons.Select(AutomationProperties.GetName));
             for (var index = 0; index < buttons.Length; index++)
             {

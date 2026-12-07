@@ -17,7 +17,8 @@ public sealed record TrayActions(
     Action? MenuOpened = null,
     Action? MenuClosed = null,
     Action? WorkPanel = null,
-    Action? Companion = null);
+    Action? Companion = null,
+    Action? SnackJar = null);
 
 /// <summary>Uses the standard Windows notification area and its native accessible menu.</summary>
 public sealed class TrayService : IDisposable
@@ -25,7 +26,6 @@ public sealed class TrayService : IDisposable
     private readonly Forms.NotifyIcon _icon;
     private readonly Icon _ownedIcon;
     private readonly Forms.ContextMenuStrip _menu;
-    private readonly Forms.ToolStripMenuItem _visibility;
     private readonly Forms.ToolStripMenuItem _pause;
     private readonly Forms.ToolStripMenuItem _topmost;
     private readonly Forms.ToolStripMenuItem _clickThrough;
@@ -40,7 +40,7 @@ public sealed class TrayService : IDisposable
         _actions = actions;
         _ownedIcon = LoadIcon(iconPath);
         _menu = new Forms.ContextMenuStrip();
-        _visibility = AddItem("隐藏桌宠", actions.ShowHide);
+        if (actions.SnackJar is { } snackJar) AddItem("零食罐…", snackJar);
         AddItem("设置…", actions.Settings);
         if (actions.Companion is { } companion) AddItem("我们的日常…", companion);
         _menu.Items.Add(new Forms.ToolStripSeparator());
@@ -68,7 +68,6 @@ public sealed class TrayService : IDisposable
     public void Update(bool visible, bool paused, bool topmost, bool clickThrough, bool working = false)
     {
         if (_disposed) return;
-        _visibility.Text = visible ? "隐藏桌宠" : "显示桌宠";
         _pause.Checked = paused;
         _pause.Text = paused ? "恢复自动动作" : "暂停自动动作";
         if (_workPanel is not null) _workPanel.Enabled = true;
